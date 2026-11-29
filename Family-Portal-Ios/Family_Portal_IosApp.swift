@@ -67,6 +67,7 @@ struct Family_Portal_IosApp: App {
     @State private var addFlow = AddFlow()
     @State private var networkMonitor: NetworkMonitor
     @State private var syncService: SyncService
+    @State private var familyRecords: FamilyRecords
     @State private var chatService: ChatService?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -81,8 +82,10 @@ struct Family_Portal_IosApp: App {
             networkMonitor: monitor
         )
         _syncService = State(initialValue: sync)
+        let records = FamilyRecords(modelContext: container.mainContext, sync: sync)
+        _familyRecords = State(initialValue: records)
         // Before any intent can run: the system builds the app first when it launches it to perform one.
-        IntentServices.syncService = sync
+        IntentServices.familyRecords = records
     }
 
     var body: some Scene {
@@ -95,6 +98,7 @@ struct Family_Portal_IosApp: App {
                 .environment(mobileVersionService)
                 .environment(networkMonitor)
                 .environment(syncService)
+                .environment(familyRecords)
                 .environment(activityService)
                 .environment(bookService)
                 .environment(interviewService)

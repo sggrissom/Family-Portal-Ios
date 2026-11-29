@@ -55,17 +55,13 @@ struct QuoteTests {
         let person = Person(name: "Rowan", gender: .other, birthday: Date())
         person.remoteId = "12"
         harness.context.insert(person)
-        let milestone = Milestone(descriptionText: "Can the dog come to school?", category: .quote, date: Date())
-        milestone.context = "Watching the bus pull up"
-        milestone.person = person
-        harness.context.insert(milestone)
         try harness.context.save()
         harness.server.route("rpc/AddMilestone", respond: .json([
             "milestone": Fixture.milestone(id: 40, personId: 12, description: "Can the dog come to school?",
                                            category: "quote", context: "Watching the bus pull up")
         ]))
 
-        try await harness.service.addMilestone(milestone, for: person)
+        try await harness.saveMoment("Can the dog come to school?", category: .quote, context: "Watching the bus pull up", for: person)
         harness.monitor.isConnected = true
         await harness.service.processQueue()
 

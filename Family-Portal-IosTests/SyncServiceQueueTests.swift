@@ -75,12 +75,7 @@ struct SyncServiceQueueTests {
         harness.context.insert(person)
         try harness.context.save()
 
-        let milestone = Milestone(descriptionText: "First steps", category: .development, date: Date())
-        milestone.person = person
-        harness.context.insert(milestone)
-        try harness.context.save()
-
-        try await harness.service.addMilestone(milestone, for: person)
+        try await harness.saveMoment(for: person)
 
         harness.monitor.isConnected = true
         for _ in 0..<19 {
@@ -325,12 +320,7 @@ struct SyncServiceQueueTests {
         let person = try Self.syncedPerson(in: harness)
         harness.server.route("rpc/AddMilestone", respond: .status(500, message: "rejected"))
 
-        let milestone = Milestone(descriptionText: "First steps", category: .development, date: Date())
-        milestone.person = person
-        harness.context.insert(milestone)
-        try harness.context.save()
-
-        try await harness.service.addMilestone(milestone, for: person)
+        try await harness.saveMoment(for: person)
 
         harness.monitor.isConnected = true
         for _ in 0..<5 {
@@ -354,12 +344,7 @@ struct SyncServiceQueueTests {
         let person = try Self.syncedPerson(in: harness)
         harness.server.route("rpc/AddMilestone", respond: .status(503, message: "unavailable"))
 
-        let milestone = Milestone(descriptionText: "First steps", category: .development, date: Date())
-        milestone.person = person
-        harness.context.insert(milestone)
-        try harness.context.save()
-
-        try await harness.service.addMilestone(milestone, for: person)
+        try await harness.saveMoment(for: person)
 
         harness.monitor.isConnected = true
         await harness.service.processQueue()
@@ -376,12 +361,7 @@ struct SyncServiceQueueTests {
         let person = try Self.syncedPerson(in: harness)
         harness.server.route("rpc/AddMilestone", respond: .offline())
 
-        let milestone = Milestone(descriptionText: "First steps", category: .development, date: Date())
-        milestone.person = person
-        harness.context.insert(milestone)
-        try harness.context.save()
-
-        try await harness.service.addMilestone(milestone, for: person)
+        try await harness.saveMoment(for: person)
 
         harness.monitor.isConnected = true
         await harness.service.processQueue()
