@@ -19,6 +19,7 @@ Family-Portal-Ios/Family-Portal-Ios/
 │   ├── DataStore.swift, NetworkMonitor.swift
 │   ├── PersonRelationService.swift
 │   ├── SyncService.swift, SyncQueue.swift, SyncMappers.swift
+│   ├── FamilyRecords.swift                         # saves a record draft: local write + queued ops, as one step
 │   ├── PhotoSyncService.swift, PushNotificationService.swift
 │   ├── MobileVersionService.swift
 │   ├── AnalysisService.swift, AnalysisDTOs.swift   # offline-analysis reads: online-only, never queued
@@ -152,7 +153,7 @@ not arrived.
 
 `Photo.libraryAssetId` is the `PHAsset.localIdentifier` a photo was picked from
 on **this device** (the photo picker with `.shared()` exposes it as
-`itemIdentifier`; `PhotoImporter` and `MilestonePhotoUploads` store it). It is
+`itemIdentifier`; `PhotoImporter` and `FamilyRecords` store it). It is
 never synced — an identifier means nothing on another device — and nothing the
 server sends touches it. It is `nil` for photos imported before it existed,
 shared in, scanned or pulled; anything that needs to know "is this library photo
@@ -334,7 +335,7 @@ network answers.
 - A run that syncs a record other operations were blocked on goes round again at once (`runQueueOnce` returns whether it unblocked anything). Without that, a person and their measurement added offline arrived a foreground apart: the person in this run, the measurement whenever something next triggered one
 - A pull can overlap a create on the wire. When the pull reads the server after the create committed but is applied before the create's answer, it stores its own copy under the new server id, and the local record then takes the same id — a duplicate no later pull can tell apart. Each create executor calls `dropPulledCopies` before applying its answer: the local record, the one queued operations name, keeps the id, and a person's copy hands over its measurements and milestones rather than cascading them away
 - `pullFamilyData()` — fetches all data via `GetFamilyTimeline`, upserts locally
-- Push methods: `addPerson`, `addGrowthData`, `updateGrowthData`, `deleteGrowthData`, `addMilestone`, `updateMilestone`, `deleteMilestone`, `deletePhoto`
+- Push methods: `addPerson`, `addGrowthData`, `updateGrowthData`, `deleteGrowthData`, `deleteMilestone`, `deletePhoto`. Moments are created and edited through `FamilyRecords`, which hands over built operations with `enqueue(_:)`
 - Offline support via `SyncQueue` — operations queued when offline, processed on reconnect
 - Server-authoritative: on conflict, server data wins; optimistic UI for local changes
 - …but only once the queue has delivered them. A pull is a snapshot from before the queued operations land, so `pullFamilyData()` reads the queue first (`pendingLocalChanges()`) and does not apply server fields to a record with a pending operation, nor recreate a record whose delete is still queued. Without this, an edit made offline visibly rolls back and a deleted record reappears until the queue catches up
@@ -351,8 +352,14 @@ network answers.
 - **Applying** tags is not: `updatePhotoTags(_:tagRemoteIds:)` / `updateMilestoneTags(_:tagRemoteIds:)` queue whole-set writes, since `UpdatePhotoTags`/`UpdateMilestoneTags` detach every tag they are not sent. The payload holds *remote* ids — a tag exists only because a pull produced it, so unlike a milestone's photo ids there is nothing to resolve at execution — and the local write happens after a successful enqueue, so a failure leaves nothing to undo. Milestone tag ops declare no dependency: milestones are absent from `fetchAllSyncedLocalIds`, so a dependency on one would never be satisfied; an unsynced milestone throws `missingRemoteId` at execution instead
 - An id the local vocabulary can't resolve is **sent back untouched**, both by `TagPickerView` and by the service. Unresolvable means "created on the web since the last pull" far more often than "deleted", and dropping it from a whole-set write would untag a record because this device is a few minutes behind
 - `addCheckup(_:for:)` queues a height and a weight from one checkup as one `createCheckup` operation → `AddCheckup`, which the server saves both or neither. It is keyed on the height's local id and carries the weight's in the payload, so `pendingLocalChanges()` protects **both** local ids; execution maps `growthData` back by `measurementType`, never by position. A checkup with one value falls back to `createGrowthData`, and `createGrowthData` operations queued by older builds still run unchanged
-- A milestone's tags travel **in** `AddMilestone`/`UpdateMilestone` (`tagRemoteIds:`) rather than as a follow-up `updateMilestoneTags`, so a create never lands untagged. `nil` leaves tags alone and `[]` clears them — send `nil` from any editor that did not show the tag picker. `updateMilestoneTags` remains for the detail page's tags-only editor
-- Milestone photo attachments (`addMilestone(…, photos:)` / `updateMilestone(_:photos:)`) are the *complete* set, not a delta: `nil` omits `photoIds` and leaves the server's attachments alone, `[]` detaches all of them. The queue payload holds photo *local* ids and resolves them at execution — a photo still uploading throws `missingRemoteId` (park and retry) rather than attaching fewer photos than the user chose, and a photo deleted locally drops out of the list
+- A milestone's tags travel **in** `AddMilestone`/`UpdateMilestone` (`MomentDraft.tagRemoteIds`) rather than as a follow-up `updateMilestoneTags`, so a create never lands untagged. `nil` leaves tags alone and `[]` clears them — send `nil` from any editor that did not show the tag picker. `updateMilestoneTags` remains for the detail page's tags-only editor
+- Milestone photo attachments (`MomentDraft.photos`) are the *complete* set, not a delta: `nil` omits `photoIds` and leaves the server's attachments alone, `[]` detaches all of them. The queue payload holds photo *local* ids and resolves them at execution — a photo still uploading throws `missingRemoteId` (park and retry) rather than attaching fewer photos than the user chose, and a photo deleted locally drops out of the list
+
+### FamilyRecords (saving a record)
+- `save(_ draft:)` is the one way a moment is created or edited — the forms and `QuickQuote` hand it a `MomentDraft`. The draft owns validation (`problem`, the form's own wording) and the record time: an untouched date on an edit resends the moment's own, an interview answer sends its stored one and keeps its date
+- Order matters: every local change (new photos inserted and tagged, the moment written, attachments and tags shown at once), then every operation encoded, then **one** `context.save()`, then `SyncService.enqueue`, which cannot fail. Anything that throws before the enqueue rolls the context back, so a failed save leaves no record and nothing queued, and the form stays open. Queueing comes last — unlike tag writes — because a create executor drops an operation whose record is not in the store yet
+- New photos go into the same batch ahead of the moment's create; the queue runs in order. The rollback discards every unsaved change in the context, so callers save their own first
+- Tests go through `TestSync.harness().records` (`saveMoment`, `saveEdit`)
 
 ### Testing
 - Swift Testing (`@Suite`/`@Test`/`#expect`), target `Family-Portal-IosTests`, file-system synchronized — a new file is in the target as soon as it exists
@@ -675,7 +682,7 @@ Phase 1 of the system integration plan in `plan.md`. A handoff, not an upload: t
 Phase 2 of the system integration plan in `plan.md`.
 
 - `PersonEntity` / `PersonQuery` live in `Shared/FamilyRecordIntents.swift`, compiled into the app and the widget extension (the share target excludes the file). Choices are the widget snapshot's people, by server id; `FamilyRecordShortcuts.updateAppShortcutParameters()` runs after every snapshot publish so Siri's phrases know them
-- `AddQuoteIntent` saves without opening the app: `QuickQuote.save` checks the cached account (`AuthService.cachedUser()`, since the system may launch the app just to run it) and `FamilyAccess`, writes today's quote like `AddMilestoneView`, and awaits the local enqueue through `IntentServices.syncService`, set in `App.init`
+- `AddQuoteIntent` saves without opening the app: `QuickQuote.save` checks the cached account (`AuthService.cachedUser()`, since the system may launch the app just to run it) and `FamilyAccess`, and saves today's quote through the same `FamilyRecords.save` as `AddMilestoneView`, reached as `IntentServices.familyRecords`, set in `App.init`
 - Everything else opens the app (`openAppWhenRun`) and parks a `DeepLink` on `DeepLinkRouter.shared` for `ContentView.openPendingLink`: `OpenPersonIntent` (`.person`), `OpenOnThisDayIntent` (`.home`), `SearchFamilyRecordIntent` (`.search(query:)`), `AddPhotosIntent` (`.addPhotos`, the picker via `AddFlow.pickPhotos`), `OpenAddQuoteIntent` (`.addQuote`, `AddForm.quote` — the moment form with quote preselected). The last three `DeepLink` cases are app-only: no path parses to them
 - `AddPhotosIntent` and `OpenAddQuoteIntent` are in `Shared/` because the widget extension's controls (`AddQuoteControl`, `AddPhotosControl`) run them; their `perform` touches the router only under `#if FAMILY_RECORD_APP`, a compilation condition set on the app target alone, and the system performs an app-opening intent in the app
 - Home Screen quick actions (`QuickActions`) are set in code while signed in and cleared on sign-out. A cold launch's arrives in `AppDelegate`'s `configurationForConnecting`; one while running reaches `QuickActionSceneDelegate`
