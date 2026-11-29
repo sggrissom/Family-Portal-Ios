@@ -7,7 +7,7 @@ import Testing
 struct ActivityOutboxSenderTests {
 
     private static let owner = ActivityScope(userId: 1, familyId: 7)
-    private static let username = "owner@example.test"
+    private nonisolated static let username = "owner@example.test"
     private static let save = "rpc/SyncSaveAppearance"
     private static let delete = "rpc/SyncDeleteAppearance"
 

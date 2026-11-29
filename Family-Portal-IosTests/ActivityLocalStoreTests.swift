@@ -7,7 +7,7 @@ import Testing
 @Suite("Activity local store")
 struct ActivityLocalStoreTests {
 
-    private static let owner = ActivityScope(userId: 1, familyId: 7)
+    private nonisolated static let owner = ActivityScope(userId: 1, familyId: 7)
     private static let otherAccount = ActivityScope(userId: 2, familyId: 7)
 
     private struct Failure: Error {}

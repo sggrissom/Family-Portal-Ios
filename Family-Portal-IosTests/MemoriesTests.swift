@@ -115,7 +115,7 @@ struct ExplorePreviewTests {
             MemoriesTests.memory(["key": "b", "date": "2021-05-01T00:00:00Z", "photoIds": [2]]),
             MemoriesTests.memory(["key": "c", "date": "2023-09-01T00:00:00Z", "photoIds": [3]]),
             MemoriesTests.memory(["key": "d", "date": "2019-05-01T00:00:00Z", "photoIds": []]),
-        ].map(MemoriesTests.decode)
+        ].map { try MemoriesTests.decode($0) }
 
         #expect(Memories.throughTheYears(memories).map(\.key) == ["b", "a"])
         #expect(Memories.yearLabel(memories[0]) == "2023")

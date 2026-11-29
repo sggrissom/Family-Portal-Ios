@@ -106,7 +106,7 @@ struct CompetitionShareTests {
         try APIClient.decode(T.self, from: Fixture.data(object))
     }
 
-    private static let held = "2025-11-08T00:00:00Z"
+    private nonisolated static let held = "2025-11-08T00:00:00Z"
 
     private func event(start: String = held, end: String = held) throws -> ActivityEventDTO {
         try decode(ActivityEventDTO.self, Fixture.activityEvent(id: 3, startDate: start, endDate: end, notes: "Hotel is the Marriott"))

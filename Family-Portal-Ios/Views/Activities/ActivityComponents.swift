@@ -424,7 +424,7 @@ struct AppearanceDetailRow: View {
     }
 }
 
-enum ActivityEntryText {
+nonisolated enum ActivityEntryText {
     static func descriptors(_ entry: ActivityEntryDTO) -> String {
         [entry.format, entry.style, entry.division, entry.level]
             .filter { !$0.isEmpty }

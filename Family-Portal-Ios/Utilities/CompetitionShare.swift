@@ -47,7 +47,7 @@ struct CompetitionShare: Equatable {
         let performances: [Performance]
     }
 
-    struct Options: Equatable {
+    nonisolated struct Options: Equatable {
         var omitted: Set<Int> = []
         var showsNames = false
         var isSnapshot = false
