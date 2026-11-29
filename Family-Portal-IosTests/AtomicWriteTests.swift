@@ -109,7 +109,8 @@ struct AtomicWriteTests {
         #expect(harness.server.requests(for: "rpc/AddGrowthData").isEmpty)
         let body = try Self.body(of: try #require(requests.first))
         #expect(body["personId"] as? Int == 12)
-        #expect(body["inputType"] as? String == "date")
+        #expect((body["recordTime"] as? [String: Any])?["precision"] as? String == "day")
+        #expect(body["inputType"] == nil)
         #expect((body["height"] as? [String: Any])?["unit"] as? String == "in")
         #expect((body["weight"] as? [String: Any])?["value"] as? Double == 28.2)
 

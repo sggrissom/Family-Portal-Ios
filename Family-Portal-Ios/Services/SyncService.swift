@@ -473,7 +473,7 @@ final class SyncService {
             measurementType: payload.measurementType,
             value: payload.value,
             unit: payload.unit,
-            measurementDate: payload.measurementDate
+            recordTime: payload.measurementDate.map(RecordTime.exact(day:))
         )
         let response: AddGrowthDataResponseDTO = try await apiClient.callRPC(.addGrowthData, payload: request)
         dropPulledCopies(of: growthData, serverId: response.growthData.id)
@@ -502,7 +502,7 @@ final class SyncService {
 
         let request = AddCheckupRequestDTO(
             personId: personId,
-            measurementDate: payload.measurementDate,
+            recordTime: payload.measurementDate.map(RecordTime.exact(day:)),
             height: value(height, payload.heightValue, payload.heightUnit),
             weight: value(weight, payload.weightValue, payload.weightUnit)
         )
@@ -604,7 +604,7 @@ final class SyncService {
             measurementType: payload.measurementType,
             value: payload.value,
             unit: payload.unit,
-            measurementDate: payload.measurementDate
+            recordTime: payload.measurementDate.map(RecordTime.exact(day:))
         )
         let response: UpdateGrowthDataResponseDTO = try await apiClient.callRPC(.updateGrowthData, payload: request)
         applyGrowthDataDTO(response.growthData, to: growthData)

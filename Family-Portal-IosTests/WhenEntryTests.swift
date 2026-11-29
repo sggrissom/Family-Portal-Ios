@@ -22,37 +22,37 @@ struct WhenEntryTests {
 
     @Test("Today is sent as the local date, not the server's")
     func todayIsLocal() {
-        #expect(WhenEntry().request(now: Self.now, calendar: Self.calendar) == WhenEntry.Request(
-            inputType: "date", date: "2026-09-27", ageYears: nil, ageMonths: nil
-        ))
+        #expect(WhenEntry().recordTime(now: Self.now, anchorPersonId: 7, calendar: Self.calendar) == .exact(day: "2026-09-27"))
     }
 
     @Test("A late evening is still today, even where UTC has moved on")
     func lateEveningIsStillToday() {
         let evening = Self.local(2026, 9, 27, hour: 22, minute: 45)
-        #expect(WhenEntry().request(now: evening, calendar: Self.calendar).date == "2026-09-27")
+        #expect(WhenEntry().recordTime(now: evening, anchorPersonId: 7, calendar: Self.calendar).from == "2026-09-27")
     }
 
     @Test("Yesterday is a local date, across a month end")
     func yesterdayIsLocal() {
         let entry = WhenEntry(mode: .yesterday)
-        #expect(entry.request(now: Self.now, calendar: Self.calendar).date == "2026-09-26")
-        #expect(entry.request(now: Self.local(2026, 3, 1), calendar: Self.calendar).date == "2026-02-28")
+        #expect(entry.recordTime(now: Self.now, anchorPersonId: 7, calendar: Self.calendar).from == "2026-09-26")
+        #expect(entry.recordTime(now: Self.local(2026, 3, 1), anchorPersonId: 7, calendar: Self.calendar).from == "2026-02-28")
     }
 
     @Test("A picked date is sent as is")
     func pickedDate() {
         let entry = WhenEntry(mode: .date, date: Self.local(2025, 12, 24))
-        let request = entry.request(now: Self.now, calendar: Self.calendar)
-        #expect(request.inputType == "date")
-        #expect(request.date == "2025-12-24")
+        let rt = entry.recordTime(now: Self.now, anchorPersonId: 7, calendar: Self.calendar)
+        #expect(rt.isExactDay)
+        #expect(rt.from == "2025-12-24")
     }
 
-    @Test("Blank months are zero")
-    func blankMonthsAreZero() {
-        let entry = WhenEntry(mode: .age, ageYears: 3)
-        let request = entry.request(now: Self.now, calendar: Self.calendar)
-        #expect(request == WhenEntry.Request(inputType: "age", date: nil, ageYears: 3, ageMonths: 0))
+    @Test("An age is the anchor's own: blank months a whole year of age, typed months month precision")
+    func ageIsAnchored() {
+        let year = WhenEntry(mode: .age, ageYears: 3).recordTime(now: Self.now, anchorPersonId: 7, calendar: Self.calendar)
+        #expect([year.basis, year.precision] == ["age", "year"])
+        #expect(year.anchorPersonId == 7 && year.ageYears == 3 && year.ageMonths == 0)
+        let month = WhenEntry(mode: .age, ageYears: 3, ageMonths: 0).recordTime(now: Self.now, anchorPersonId: 7, calendar: Self.calendar)
+        #expect(month.precision == "month")
     }
 
     @Test("A date or an age is needed when those are chosen")

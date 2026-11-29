@@ -236,13 +236,9 @@ nonisolated struct ImportAnswerDTO: Encodable, Sendable, Equatable {
     let keep: Bool
 }
 
-/// When it was — a date, or an age the server resolves against the birthday ("when she was 4" is often all a family knows) — and what was said.
+/// When it was — an exact day, or the person's own age, which the server resolves against the birthday ("when she was 4" is often all a family knows) — and what was said.
 nonisolated struct HistoricalInterviewDTO: Encodable, Sendable {
-    /// "date" or "age".
-    let inputType: String
-    let date: String
-    let ageYears: Int
-    let ageMonths: Int
+    let recordTime: RecordTime
     let title: String
     let notes: String
     let answers: [ImportAnswerDTO]

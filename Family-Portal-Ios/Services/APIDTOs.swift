@@ -651,9 +651,8 @@ nonisolated struct AddGrowthDataRequestDTO: Encodable, Sendable {
     let measurementType: String  // "height" or "weight"
     let value: Double
     let unit: String             // "cm", "in", "kg", "lbs"
-    /// Always "date": the device's local day, never the server's UTC "today".
-    let inputType = "date"
-    let measurementDate: String? // "yyyy-MM-dd"
+    /// The device's local day, as an exact day.
+    let recordTime: RecordTime?
 }
 
 /// One value of a checkup. The type is the key it is sent under, not a field.
@@ -665,8 +664,7 @@ nonisolated struct CheckupValueDTO: Encodable, Sendable {
 /// `AddCheckup`: a height and a weight for one person on one day, in one transaction. Either value may be left out, never both.
 nonisolated struct AddCheckupRequestDTO: Encodable, Sendable {
     let personId: Int
-    let inputType = "date"
-    let measurementDate: String? // "yyyy-MM-dd"
+    let recordTime: RecordTime?
     let height: CheckupValueDTO?
     let weight: CheckupValueDTO?
 }
@@ -676,8 +674,7 @@ nonisolated struct UpdateGrowthDataRequestDTO: Encodable, Sendable {
     let measurementType: String
     let value: Double
     let unit: String
-    let inputType = "date"
-    let measurementDate: String?
+    let recordTime: RecordTime?
 }
 
 nonisolated struct DeleteRequestDTO: Encodable, Sendable {

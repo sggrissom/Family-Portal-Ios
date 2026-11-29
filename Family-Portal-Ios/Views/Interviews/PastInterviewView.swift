@@ -148,7 +148,6 @@ struct PastInterviewView: View {
             saveError = problem
             return
         }
-        let request = when.request(now: Date())
         isSaving = true
         saveError = nil
         defer { isSaving = false }
@@ -156,10 +155,7 @@ struct PastInterviewView: View {
             let interview = try await service.saveHistorical(SaveHistoricalInterviewRequestDTO(
                 personId: personId,
                 interview: HistoricalInterviewDTO(
-                    inputType: request.inputType,
-                    date: request.date ?? "",
-                    ageYears: request.ageYears ?? 0,
-                    ageMonths: request.ageMonths ?? 0,
+                    recordTime: when.recordTime(now: Date(), anchorPersonId: personId),
                     title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                     notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
                     answers: draft.importAnswers(listOrder: setup.questions + setup.retired)

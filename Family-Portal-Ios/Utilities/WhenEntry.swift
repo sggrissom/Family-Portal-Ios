@@ -26,14 +26,6 @@ struct WhenEntry: Equatable, Sendable {
     var ageYears: Int?
     var ageMonths: Int?
 
-    /// What `when.ts` sends. The app does not send `"age"` itself — see `resolvedDate` — but the request is ported so the two clients can be compared case by case.
-    struct Request: Equatable, Sendable {
-        let inputType: String
-        let date: String?
-        let ageYears: Int?
-        let ageMonths: Int?
-    }
-
     /// Why the entry cannot be saved yet, or `nil`. Mirrors `whenProblem`, including its wording.
     var problem: String? {
         switch mode {
@@ -69,22 +61,28 @@ struct WhenEntry: Equatable, Sendable {
         }
     }
 
-    /// Mirrors `whenRequest`: Today and Yesterday are the **device's** calendar days, never the server's — its "today" is a UTC day and can be one off for the family.
-    func request(now: Date, calendar: Calendar = .current) -> Request {
+    /// Mirrors `whenSubmit` for a measurement or interview: Today and Yesterday are the **device's** calendar days, never the server's, and an age is the anchor's own — blank months a whole year of age, typed months month precision.
+    func recordTime(now: Date, anchorPersonId: Int, calendar: Calendar = .current) -> RecordTime {
         switch mode {
         case .today:
-            return Request(inputType: "date", date: Self.localDateString(now, calendar: calendar), ageYears: nil, ageMonths: nil)
+            return .exact(day: Self.localDateString(now, calendar: calendar))
         case .yesterday:
             let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
-            return Request(inputType: "date", date: Self.localDateString(yesterday, calendar: calendar), ageYears: nil, ageMonths: nil)
+            return .exact(day: Self.localDateString(yesterday, calendar: calendar))
         case .date:
-            return Request(inputType: "date", date: date.map { Self.localDateString($0, calendar: calendar) }, ageYears: nil, ageMonths: nil)
+            return .exact(day: date.map { Self.localDateString($0, calendar: calendar) } ?? "")
         case .age:
-            return Request(inputType: "age", date: nil, ageYears: ageYears, ageMonths: ageMonths ?? 0)
+            var rt = RecordTime()
+            rt.basis = "age"
+            rt.precision = ageMonths == nil ? "year" : "month"
+            rt.anchorPersonId = anchorPersonId
+            rt.ageYears = ageYears ?? 0
+            rt.ageMonths = ageMonths ?? 0
+            return rt
         }
     }
 
-    /// The record date (see `Date.recordDay`) to store and send. An age is resolved here against the birthday rather than sent as `inputType: "age"`: the record has to exist locally before the server answers, and Go's `AddDate` and Foundation's `Calendar` disagree about month overflow, so a server-resolved age could land on a different day from the one already on screen.
+    /// The record date (see `Date.recordDay`) to store and send. A measurement's age is resolved here against the birthday and sent as its exact day, because the record has to exist locally before the server answers. Foundation's `Calendar` clamps a short month the way the server does, so both land on the same day.
     /// `nil` when the entry has a problem, or is an age with no birthday to count from.
     func resolvedDate(birthday: Date?, now: Date = Date(), calendar: Calendar = .current) -> Date? {
         guard problem == nil else { return nil }
