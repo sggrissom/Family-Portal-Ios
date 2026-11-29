@@ -502,10 +502,11 @@ The redesign (`redesign-plan.md`, phase 2) replaced the per-tab `QuickAddMenu`.
 - `WhenControl` ("Today ▾": Today, Yesterday, Pick a date…, By age…) dates
   measurements and past interviews, and is keyed with `.id(person?.id)`: an age
   resolves against the birthday it was handed. `WhenEntry.resolvedDate` turns an
-  age into a date on the device, and every write sends the **local** calendar day
-  as `inputType: "date"` — never `"today"`, which is the server's UTC day
+  age into a date on the device, and every measurement write sends that **local**
+  calendar day as `RecordTime.exact(day:)`. A past interview by age sends
+  `WhenEntry.recordTime(now:anchorPersonId:)`, the person's own age
 - Moments and photos are dated with `RecordWhenControl` and sent only as a
-  `recordTime`: the server ignores `inputType`, `milestoneDate`, and
+  `recordTime`: the server ignores `milestoneDate` and
   `UpdatePhoto`'s `photoDate`. An upload's `photoDate` is only the fallback for
   a file with no EXIF date. An exact day goes as `RecordTime.exact(day:)`; `AddMilestone` and every
   `UpdateMilestone` require one (an untouched edit resends the milestone's own).
@@ -632,7 +633,7 @@ The web's `/interview/<id>` and the folding of answers everywhere moments are li
 - A portrait goes straight to `api/upload-photo` (`InterviewService.uploadPortrait`) rather than through the queue, because `UpdateInterview` needs its id now. `CameraCaptureView` wraps the system camera (`NSCameraUsageDescription`); without one, the library picker stands in
 - Entry points: the person page's Interviews tab (`PersonInterviewsTab`: Start or Continue, then each interview as a card, from one cached `GetPersonInterviews`), Home's `interview` and `interview-continue` nudges, and `/interview/<id>/ask`. The tab shows for anyone with an interview, or anyone this account can interview; the person page's tabs scroll sideways (`PersonTabBar`), since a child can now have seven
 - **Looking back** (`Interviews.grid`, `timelines`, `sorted`, `filtered`, `byAge` — ports of `interviewGrid`, `questionTimelines`, `sortTimelines`, `filterTimelines` and `compareByAge`, with the web's fixture in `InterviewOverTimeTests`): the Interviews tab offers **Questions** (one card per question, its answers by age, filter and sort) first, where the web starts on Years, since a grid of years does not fit a phone; **Years** is a `Grid` that scrolls sideways as a whole. Swift's sort is not stable, so the sorts tie-break on list position to match the web's. `FamilyInterviewsView` (More → Interviews, `GetFamilyInterviews`) lists children first with Start, Continue or "Due soon"; `InterviewCompareView` (`CompareInterviewAnswers`) is "Compare at the same age"
-- **Past interviews** (`PastInterviewView`, `PastInterviewDraft`): the web's `/interview/past/<id>`, from the tab ("Type in a past one") and the family page. When it was is a `WhenControl` starting on By age; the request goes as `when.request(now:)`, an age resolved by the server, since unlike a moment nothing is stored locally first. Listed questions go by `Interviews.ref`, extras by their text with "Add to my list"; blank means not asked. One `SaveHistoricalInterview` writes it all, then the screen pulls. The interview page's **Edit answers** sheet sends one `SaveInterviewAnswer` per changed answer (empty deletes it)
+- **Past interviews** (`PastInterviewView`, `PastInterviewDraft`): the web's `/interview/past/<id>`, from the tab ("Type in a past one") and the family page. When it was is a `WhenControl` starting on By age; the date goes as `when.recordTime(now:anchorPersonId:)`, an age resolved by the server, since unlike a moment nothing is stored locally first. Listed questions go by `Interviews.ref`, extras by their text with "Add to my list"; blank means not asked. One `SaveHistoricalInterview` writes it all, then the screen pulls. The interview page's **Edit answers** sheet sends one `SaveInterviewAnswer` per changed answer (empty deletes it)
 - **Question editor** (`InterviewQuestionsView`, `QuestionListDraft` — a port of `frontend/lib/interviewQuestions.ts`, cases in `InterviewQuestionListTests`): the web's `/interview-questions`, from setup ("Edit the question list") and the family page. Edits are a draft until Save sends the whole list in section order with the revision it read (`ErrInterviewQuestionsChanged` refuses a stale one). `QuestionRow.questionId` is the server's id (0 until saved) and `key` its identity. Reordering is Move up/Move down in a row's context menu (the web's non-drag fallback); swipe to retire, or to delete one never asked (`usage`, string-keyed like `previous`). Merge is offered only with nothing unsaved, as on the web
 - `/interview/<id>` and `/interview/<id>/ask` are universal links (`backend/universal_links.go` claims `/interview/*`, `/interviews` and `/interview-questions`, and excludes `/interview/import`: pasting stays on the web). `DeepLink` also parses `/interview/new/<personId>`, `/interview/past/<personId>`, `/interview/compare?question=`, `/interviews` and `/interview-questions`
 
@@ -792,7 +793,7 @@ iOS enums use `inches`/`centimeters`/`pounds`/`kilograms` — mappers needed.
 
 ## RPC Request Formats
 
-Dates sent as `"YYYY-MM-DD"` strings. The `inputType` field: `"date"`, `"age"`, or `"today"`.
+Dates sent as `"YYYY-MM-DD"` strings. Measurements and past interviews take a `recordTime`: an exact day, or the person's own age (year or month precision).
 
 ```
 AddPerson: { name, gender: Int, birthdate: "YYYY-MM-DD", isPregnancy: Bool, stated: Int, anchorId: Int, additionalAnchorIds: [Int] }  // stated/anchorId both 0 = not saying
@@ -800,9 +801,9 @@ UpdatePerson: { id: Int, name, gender: Int, birthdate: "YYYY-MM-DD", isPregnancy
 GetPersonRelations: { personId: Int }
 AddRelation: { personId: Int, anchorId: Int, stated: Int, additionalAnchorIds: [Int] }   // stated says what personId is to anchorId
 RemoveRelation: { relationId: Int }   // a stored row's id; implied rows have none
-AddGrowthData: { personId: Int, measurementType: "height"|"weight", value: Double, unit: "cm"|"in"|"kg"|"lbs", inputType: "date"|"age"|"today", measurementDate: "YYYY-MM-DD"? }
-AddCheckup: { personId: Int, inputType: "date", measurementDate: "YYYY-MM-DD", height: {value, unit}?, weight: {value, unit}? }  // → { growthData: [only those sent, height first] }
-UpdateGrowthData: { id: Int, measurementType: "height"|"weight", value: Double, unit: String, inputType: String, measurementDate: String? }
+AddGrowthData: { personId: Int, measurementType: "height"|"weight", value: Double, unit: "cm"|"in"|"kg"|"lbs", recordTime: RecordTime }
+AddCheckup: { personId: Int, recordTime: RecordTime, height: {value, unit}?, weight: {value, unit}? }  // → { growthData: [only those sent, height first] }
+UpdateGrowthData: { id: Int, measurementType: "height"|"weight", value: Double, unit: String, recordTime: RecordTime }
 DeleteGrowthData: { id: Int }
 AddMilestone: { personId: Int, description: String, category: String, context: String, recordTime: RecordTime, photoIds: [Int]?, tagIds: [Int]? }
 UpdateMilestone: { id: Int, description: String, category: String, context: String, recordTime: RecordTime, photoIds: [Int]?, tagIds: [Int]? }  // absent tagIds leaves tags alone; recordTime ignored for interview answers

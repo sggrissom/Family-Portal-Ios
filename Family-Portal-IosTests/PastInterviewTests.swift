@@ -31,12 +31,16 @@ struct PastInterviewTests {
 
     @Test("An age is sent for the server to resolve against the birthday")
     func ageRequest() throws {
-        let interview = HistoricalInterviewDTO(inputType: "age", date: "", ageYears: 4, ageMonths: 0, title: "", notes: "", answers: [])
+        let rt = WhenEntry(mode: .age, ageYears: 4).recordTime(now: Date(), anchorPersonId: 7)
+        let interview = HistoricalInterviewDTO(recordTime: rt, title: "", notes: "", answers: [])
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SaveHistoricalInterviewRequestDTO(personId: 7, interview: interview))) as? [String: Any]
         let body = try #require(json?["interview"] as? [String: Any])
         #expect(json?["personId"] as? Int == 7)
-        #expect(body["inputType"] as? String == "age")
-        #expect(body["ageYears"] as? Int == 4)
+        let sent = try #require(body["recordTime"] as? [String: Any])
+        #expect(sent["basis"] as? String == "age")
+        #expect(sent["anchorPersonId"] as? Int == 7)
+        #expect(sent["ageYears"] as? Int == 4)
+        #expect(body["inputType"] == nil)
         #expect((body["answers"] as? [Any])?.isEmpty == true)
     }
 
@@ -51,7 +55,7 @@ struct PastInterviewTests {
         ))
         let interview = try await service.saveHistorical(SaveHistoricalInterviewRequestDTO(
             personId: 1,
-            interview: HistoricalInterviewDTO(inputType: "date", date: "2022-05-10", ageYears: 0, ageMonths: 0, title: "", notes: "", answers: [
+            interview: HistoricalInterviewDTO(recordTime: .exact(day: "2022-05-10"), title: "", notes: "", answers: [
                 ImportAnswerDTO(ref: "id:10", answer: "pizza", newText: "", keep: false),
             ])
         ))
