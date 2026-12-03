@@ -27,11 +27,28 @@ final class PhotoImporter {
         var completed = 0
         var failed = 0
 
-        /// Kept so a lone failure can still report its own error, which is where the iCloud hint lives.
-        var firstFailure: Error?
+        private var failureReasons: [String] = []
 
         var settled: Int { completed + failed }
         var isFinished: Bool { settled >= total }
+
+        mutating func recordFailure(_ error: Error) {
+            failed += 1
+            let reason = error.localizedDescription
+            if !failureReasons.contains(reason) {
+                failureReasons.append(reason)
+            }
+        }
+
+        var failureMessage: String {
+            if failed == 1, let reason = failureReasons.first {
+                return reason
+            }
+            let summary = "\(failed) of \(total) items couldn't be added."
+            let reasons = failureReasons.prefix(3).joined(separator: "\n\n")
+            let more = failureReasons.count > 3 ? "\n\nThere were additional errors." : ""
+            return reasons.isEmpty ? summary : "\(summary)\n\n\(reasons)\(more)"
+        }
     }
 
     /// Nil when nothing is importing. Hosts show a progress bar while it isn't.
@@ -287,10 +304,7 @@ final class PhotoImporter {
                 entries[entryId]?.failureMessage = error.localizedDescription
             }
             if countsTowardProgress {
-                progress?.failed += 1
-                if progress?.firstFailure == nil {
-                    progress?.firstFailure = error
-                }
+                progress?.recordFailure(error)
             }
         }
     }
@@ -429,14 +443,10 @@ final class PhotoImporter {
 
         guard settled.failed > 0 else { return }
 
-        if settled.failed == 1, let failure = settled.firstFailure {
-            errorPresenter?.report(failure, title: "Couldn't Add Photo")
-        } else {
-            errorPresenter?.report(
-                message: "\(settled.failed) of \(settled.total) photos couldn't be added. Photos stored in iCloud need to finish downloading in Photos first.",
-                title: "Some Photos Weren't Added"
-            )
-        }
+        errorPresenter?.report(
+            message: settled.failureMessage,
+            title: settled.failed == 1 ? "Couldn't Add Item" : "Some Items Weren't Added"
+        )
     }
 
     enum VideoImportFailure: LocalizedError {

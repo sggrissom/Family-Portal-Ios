@@ -36,6 +36,18 @@ struct PhotoImporterTests {
         #expect(progress.isFinished)
     }
 
+    @Test("A failed batch reports the storage refusal once and keeps distinct errors")
+    func batchShowsActualFailureReasons() {
+        var progress = PhotoImporter.ImportProgress()
+        progress.total = 3
+        let storage = "This family has used 9.8 GB of its 10.0 GB storage."
+        progress.recordFailure(ServerRefusal(message: storage))
+        progress.recordFailure(ServerRefusal(message: storage))
+        progress.recordFailure(PhotoImporter.VideoImportFailure.needsConnection)
+
+        #expect(progress.failureMessage == "3 of 3 items couldn't be added.\n\n\(storage)\n\n\(Copy.video.needsConnection)")
+    }
+
     /// A second pick made mid-import extends the run rather than starting a competing one, so `total` can grow past what has already settled.
     @Test("An extended run is unfinished again")
     func extendingAnInFlightRun() {
