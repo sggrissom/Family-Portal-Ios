@@ -12,6 +12,7 @@ struct CompetitionShareSheet: View {
     let mayBeIncomplete: Bool
     /// Set for members who can publish a recap link; nil hides the section.
     let recapLink: RecapLinkContext?
+    let media: CompetitionShare.MediaSource
 
     @Environment(\.dismiss) private var dismiss
     @State private var options: CompetitionShare.Options
@@ -27,7 +28,8 @@ struct CompetitionShareSheet: View {
         people: ActivityPeople,
         labels: ActivityLabels,
         mayBeIncomplete: Bool,
-        recapLink: RecapLinkContext? = nil
+        recapLink: RecapLinkContext? = nil,
+        media: CompetitionShare.MediaSource = .init()
     ) {
         self.event = event
         self.seasonName = seasonName
@@ -37,6 +39,7 @@ struct CompetitionShareSheet: View {
         self.labels = labels
         self.mayBeIncomplete = mayBeIncomplete
         self.recapLink = recapLink
+        self.media = media
         let unfinished = CompetitionShare.looksUnfinished(
             event: event,
             appearances: routines.flatMap(\.appearances),
@@ -52,7 +55,8 @@ struct CompetitionShareSheet: View {
             routines: routines,
             rosters: rosters,
             people: people,
-            options: options
+            options: options,
+            media: media
         )
     }
 
@@ -107,7 +111,7 @@ struct CompetitionShareSheet: View {
                 }
 
                 if let recapLink {
-                    RecapLinksSection(context: recapLink, share: current, labels: labels)
+                    RecapLinksSection(context: recapLink, share: current, labels: labels, options: $options)
                 }
             }
             .navigationTitle(Copy.share.previewTitle)

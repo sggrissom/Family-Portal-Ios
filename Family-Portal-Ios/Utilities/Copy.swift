@@ -385,6 +385,17 @@ nonisolated enum Copy {
             static let loadFailed = "Couldn't load this event's recap links."
             static let offline = "Connect to the internet to create a recap link."
             static let waitingForSync = "A recap link can be made once every result here has synced."
+            static let mediaTitle = "Photos in the link"
+            static let mediaTitleWithVideos = "Photos and videos in the link"
+            static let mediaNote = "Ticked photos and videos go out with the link. Anything you later delete or take off its performance drops out of it."
+            static func photoLabel(_ n: Int, _ place: String) -> String { "Photo \(n), \(place)" }
+            static func videoLabel(_ n: Int, _ place: String) -> String { "Video \(n), \(place)" }
+            static func photoCount(_ n: Int) -> String { n == 1 ? "1 photo" : "\(n) photos" }
+            static func videoCount(_ n: Int) -> String { n == 1 ? "1 video" : "\(n) videos" }
+            static let stillUploading = "Still uploading"
+            static let previewTitle = "Preview picture"
+            static let previewNote = "Shown with the event name when the link is posted on social media."
+            static let noImage = "No image"
         }
     }
 

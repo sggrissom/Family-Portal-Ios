@@ -36,6 +36,43 @@ struct CompetitionShare: Equatable {
         let when: String?
         let matchup: String?
         let results: [Result]
+        var media: [Media] = []
+    }
+
+    /// A photo or video a recap link can carry. Ticked unless the sender unticked it; one the server doesn't have yet is listed but can't go.
+    struct Media: Identifiable, Equatable {
+        let id: Int
+        let kind: MediaKind
+        /// A video is ready once it has a poster; a photo counts as ready whatever the server says, as it can be the preview while still processing.
+        let isReady: Bool
+        let isUploading: Bool
+        let included: Bool
+    }
+
+    /// The preview picture the sender chose for the link.
+    nonisolated enum PreviewChoice: Hashable {
+        /// The first ticked photo, else the first ticked ready video, else none.
+        case automatic
+        case noImage
+        case media(Int)
+    }
+
+    /// What the server holds for this event: the event's own media and each performance's, by the server's performance id. Only these can go in a link.
+    nonisolated struct MediaSource {
+        var eventPhotoIds: [Int] = []
+        var event: [MediaRefDTO] = []
+        var performances: [Int: [MediaRefDTO]] = [:]
+
+        init() {}
+
+        init(_ response: GetEventDetailResponseDTO) {
+            eventPhotoIds = response.photoIds
+            event = response.media
+            performances = Dictionary(
+                response.appearances.map { ($0.id, $0.media) },
+                uniquingKeysWith: { first, _ in first }
+            )
+        }
     }
 
     struct Routine: Identifiable, Equatable {
@@ -51,6 +88,9 @@ struct CompetitionShare: Equatable {
         var omitted: Set<Int> = []
         var showsNames = false
         var isSnapshot = false
+        /// Media ids the sender unticked; everything else goes.
+        var unpicked: Set<Int> = []
+        var preview: PreviewChoice = .automatic
     }
 
     let eventName: String
@@ -60,6 +100,27 @@ struct CompetitionShare: Equatable {
     let routines: [Routine]
     /// "Results so far, as of Nov 21, 2026" while results are still coming in.
     let snapshotLabel: String?
+    /// The event's own photos and videos, shown above the routines.
+    var media: [Media] = []
+    var previewChoice: PreviewChoice = .automatic
+
+    /// Ticked photos and ready videos, in link order: the event's, then each performance's.
+    var previewChoices: [Media] {
+        (media + routines.flatMap(\.performances).flatMap(\.media)).filter { $0.included && $0.isReady }
+    }
+
+    /// The media id shown when the link is posted, or nil for no image. A chosen picture that is no longer offered goes back to the default.
+    var preview: Int? {
+        let choices = previewChoices
+        switch previewChoice {
+        case .noImage:
+            return nil
+        case .media(let id) where choices.contains(where: { $0.id == id }):
+            return id
+        default:
+            return (choices.first { $0.kind == .photo } ?? choices.first)?.id
+        }
+    }
 
     var text: String {
         var lines = [eventName]
@@ -109,6 +170,7 @@ extension CompetitionShare {
         rosters: [Int: [Int]],
         people: ActivityPeople,
         options: Options,
+        media: MediaSource = .init(),
         today: Date = .now
     ) {
         let start = event.startDate.serverDate
@@ -136,15 +198,37 @@ extension CompetitionShare {
                             id: detail.id,
                             when: spansDays ? ActivityDateText.occurred(detail.appearance, at: detail.event) : nil,
                             matchup: matchup.isRecorded ? matchup.parts.joined(separator: " · ") : nil,
-                            results: detail.results.map { Self.result($0, people: people, showsNames: options.showsNames) }
+                            results: detail.results.map { Self.result($0, people: people, showsNames: options.showsNames) },
+                            media: Self.mediaChoices(detail.photoIds, server: media.performances[detail.id] ?? [], unpicked: options.unpicked)
                         )
                     }
                 )
             },
             snapshotLabel: options.isSnapshot
                 ? Copy.share.asOf(today.formatted(date: .abbreviated, time: .omitted))
-                : nil
+                : nil,
+            media: Self.mediaChoices(media.eventPhotoIds, server: media.event, unpicked: options.unpicked),
+            previewChoice: options.preview
         )
+    }
+
+    /// Attached ids in their order, as the server describes them. A failed one isn't offered; one the server doesn't list here is still on its way.
+    private static func mediaChoices(_ photoIds: [Int], server: [MediaRefDTO], unpicked: Set<Int>) -> [Media] {
+        let known = Dictionary(server.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return photoIds.compactMap { id in
+            guard let ref = known[id] else {
+                return Media(id: id, kind: .photo, isReady: false, isUploading: true, included: false)
+            }
+            if ref.status == 2 { return nil }
+            let kind = MediaKind(rawValue: ref.mediaKind) ?? .photo
+            return Media(
+                id: id,
+                kind: kind,
+                isReady: kind == .photo || ref.status == 0,
+                isUploading: false,
+                included: !unpicked.contains(id)
+            )
+        }
     }
 
     private static func result(_ result: ActivityResultDTO, people: ActivityPeople, showsNames: Bool) -> Result {
@@ -193,12 +277,19 @@ extension CompetitionShare {
                             matchup: performance.matchup ?? "",
                             results: performance.results.map {
                                 RecapResultDTO(kind: $0.kind?.rawValue ?? "", text: $0.text, detail: $0.detail ?? "")
-                            }
+                            },
+                            mediaIds: Self.includedIds(performance.media)
                         )
                     }
                 )
-            }
+            },
+            mediaIds: Self.includedIds(media),
+            previewMediaId: preview ?? 0
         )
+    }
+
+    private static func includedIds(_ media: [Media]) -> [Int] {
+        media.filter(\.included).map(\.id)
     }
 }
 

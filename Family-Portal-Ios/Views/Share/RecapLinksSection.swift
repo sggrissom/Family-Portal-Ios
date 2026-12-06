@@ -7,11 +7,13 @@ struct RecapLinkContext {
     let blocker: String?
 }
 
-/// The share sheet's **Recap link** section: publish the preview at an account-free page, then copy or send it, and turn off this event's links. Online only, never queued.
+/// The share sheet's **Recap link** section: pick the photos and videos and the preview picture, publish the preview at an account-free page, then copy or send it, and turn off this event's links. Online only, never queued.
 struct RecapLinksSection: View {
     let context: RecapLinkContext
     let share: CompetitionShare
     let labels: ActivityLabels
+    /// Where the sender's media ticks and preview choice live, beside the rest of the preview's options.
+    @Binding var options: CompetitionShare.Options
 
     @Environment(ActivityService.self) private var service
 
@@ -35,7 +37,7 @@ struct RecapLinksSection: View {
                 Text(blocker)
                     .foregroundStyle(.secondary)
             } else if confirming {
-                Text(Strings.confirm(count(share.routines.count), showsNames: share.routines.contains { $0.roster != nil }, lasts: lasts))
+                Text(Strings.confirm(included, showsNames: share.routines.contains { $0.roster != nil }, lasts: lasts))
                 Button {
                     Task { await publish() }
                 } label: {
@@ -51,6 +53,7 @@ struct RecapLinksSection: View {
                 Button(Strings.cancel, role: .cancel) { confirming = false }
                     .disabled(publishing)
             } else {
+                mediaRows
                 Picker(Strings.lasts, selection: $expiresInDays) {
                     ForEach(Strings.expiryOptions, id: \.days) { option in
                         Text(option.label).tag(option.days)
@@ -90,6 +93,172 @@ struct RecapLinksSection: View {
                 }
             }
         }
+    }
+
+    /// The performance's or the event's media, under the name the picker shows it by.
+    private struct MediaGroup: Identifiable {
+        let id: Int
+        let title: String
+        let media: [CompetitionShare.Media]
+    }
+
+    private var mediaGroups: [MediaGroup] {
+        let event = MediaGroup(id: 0, title: share.eventName, media: share.media)
+        let performances = share.routines.flatMap { routine in
+            routine.performances.map { performance in
+                MediaGroup(
+                    id: performance.id,
+                    title: [routine.name, performance.when, performance.matchup].compactMap { $0 }.joined(separator: " · "),
+                    media: performance.media
+                )
+            }
+        }
+        return ([event] + performances).filter { !$0.media.isEmpty }
+    }
+
+    @ViewBuilder
+    private var mediaRows: some View {
+        let groups = mediaGroups
+        if !groups.isEmpty {
+            let hasVideos = groups.contains { $0.media.contains { $0.kind == .video } }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hasVideos ? Strings.mediaTitleWithVideos : Strings.mediaTitle)
+                    .font(.subheadline.weight(.semibold))
+                Text(Strings.mediaNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(groups) { group in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(group.title)
+                        .font(.subheadline)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(group.media) { item in
+                                mediaTile(item, label: label(item, in: group))
+                            }
+                        }
+                    }
+                }
+            }
+
+            let choices = share.previewChoices
+            if !choices.isEmpty {
+                let choiceLabels = Dictionary(
+                    groups.flatMap { group in group.media.map { ($0.id, label($0, in: group)) } },
+                    uniquingKeysWith: { first, _ in first }
+                )
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(Strings.previewTitle)
+                        .font(.subheadline.weight(.semibold))
+                    Text(Strings.previewNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            previewTile(selected: share.preview == nil, label: Strings.noImage) {
+                                options.preview = .noImage
+                            } content: {
+                                Text(Strings.noImage)
+                                    .font(.caption)
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(Color.secondary.opacity(0.12))
+                            }
+                            ForEach(choices) { item in
+                                previewTile(selected: share.preview == item.id, label: choiceLabels[item.id] ?? "") {
+                                    options.preview = .media(item.id)
+                                } content: {
+                                    thumbnail(item.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Numbered by kind within its group, as the web labels them: "Video 1, Rise Up".
+    private func label(_ item: CompetitionShare.Media, in group: MediaGroup) -> String {
+        let n = (group.media.filter { $0.kind == item.kind }.firstIndex { $0.id == item.id } ?? 0) + 1
+        return item.kind == .video ? Strings.videoLabel(n, group.title) : Strings.photoLabel(n, group.title)
+    }
+
+    private func thumbnail(_ id: Int) -> some View {
+        RemotePhotoView(remoteId: id, size: .thumb)
+            .frame(width: 72, height: 72)
+            .clipped()
+            .videoBadge(remoteId: id)
+    }
+
+    private func mediaTile(_ item: CompetitionShare.Media, label: String) -> some View {
+        Button {
+            if options.unpicked.contains(item.id) {
+                options.unpicked.remove(item.id)
+            } else {
+                options.unpicked.insert(item.id)
+            }
+        } label: {
+            thumbnail(item.id)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .opacity(item.isUploading ? 0.35 : (item.included ? 1 : 0.6))
+                .overlay(alignment: .bottom) {
+                    if item.isUploading {
+                        Text(Strings.stillUploading)
+                            .font(.caption2.weight(.medium))
+                            .multilineTextAlignment(.center)
+                            .padding(2)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if !item.isUploading {
+                        Image(systemName: item.included ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Color.white, item.included ? Color.accentColor : Color.black.opacity(0.3))
+                            .padding(4)
+                    }
+                }
+        }
+        .buttonStyle(.borderless)
+        .disabled(item.isUploading)
+        .accessibilityLabel(item.isUploading ? "\(label), \(Strings.stillUploading.lowercased())" : label)
+        .accessibilityAddTraits(item.included ? .isSelected : [])
+    }
+
+    private func previewTile<Content: View>(
+        selected: Bool,
+        label: String,
+        action: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        Button(action: action) {
+            content()
+                .frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(selected ? Color.accentColor : Color.clear, lineWidth: 3)
+                )
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// "2 routines, 1 video and 3 photos", counting only what's ticked.
+    private var included: String {
+        let picked = (share.media + share.routines.flatMap(\.performances).flatMap(\.media)).filter(\.included)
+        let videos = picked.filter { $0.kind == .video }.count
+        let photos = picked.count - videos
+        let parts = [
+            count(share.routines.count),
+            videos > 0 ? Strings.videoCount(videos) : nil,
+            photos > 0 ? Strings.photoCount(photos) : nil,
+        ].compactMap { $0 }
+        guard parts.count > 1 else { return parts[0] }
+        return parts.dropLast().joined(separator: ", ") + " and " + parts[parts.count - 1]
     }
 
     @ViewBuilder
