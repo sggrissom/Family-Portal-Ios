@@ -169,7 +169,8 @@ struct CompetitionView: View {
                         people: ActivityPeople(people),
                         labels: ActivityLabels.forKind(response.season.kind),
                         mayBeIncomplete: state.isShowingCached && !savesLocally,
-                        recapLink: editable ? recapLinkContext(response) : nil
+                        recapLink: editable ? recapLinkContext(response) : nil,
+                        media: CompetitionShare.MediaSource(response)
                     )
                 }
             case .eventPhotos:
