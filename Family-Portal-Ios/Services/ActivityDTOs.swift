@@ -102,10 +102,25 @@ nonisolated struct EntryViewDTO: Decodable, Sendable, Identifiable {
     var id: Int { entry.id }
 }
 
+/// What an attached id is, so a client can tell photos from videos and see which are ready without loading each: `mediaKind` 0 photo, 1 video; `status` 0 ready, 1 processing, 2 failed.
+nonisolated struct MediaRefDTO: Decodable, Sendable, Equatable, Identifiable {
+    let id: Int
+    @OrZero var mediaKind: Int
+    @OrZero var status: Int
+
+    init(id: Int, mediaKind: Int, status: Int) {
+        self.id = id
+        _mediaKind = OrZero(wrappedValue: mediaKind)
+        _status = OrZero(wrappedValue: status)
+    }
+}
+
 nonisolated struct AppearanceViewDTO: Decodable, Sendable, Identifiable {
     let appearance: AppearanceDTO
     @OrZero var results: [ActivityResultDTO]
     @OrZero var photoIds: [Int]
+    /// The server's description of `photoIds`; empty for a performance only this phone has.
+    @OrZero var media: [MediaRefDTO]
 
     var id: Int { appearance.id }
 }
@@ -114,6 +129,7 @@ nonisolated struct AppearanceDetailDTO: Decodable, Sendable, Identifiable {
     let appearance: AppearanceDTO
     @OrZero var results: [ActivityResultDTO]
     @OrZero var photoIds: [Int]
+    @OrZero var media: [MediaRefDTO]
     let entry: ActivityEntryDTO
     let event: EventSummaryDTO
 
@@ -205,6 +221,7 @@ nonisolated struct GetEventDetailResponseDTO: Decodable, Sendable {
     let event: ActivityEventDTO
     let season: SeasonSummaryDTO
     @OrZero var photoIds: [Int]
+    @OrZero var media: [MediaRefDTO]
     @OrZero var appearances: [AppearanceDetailDTO]
 }
 
@@ -415,6 +432,7 @@ nonisolated extension AppearanceDetailDTO {
         appearance = view.appearance
         _results = OrZero(wrappedValue: view.results)
         _photoIds = OrZero(wrappedValue: view.photoIds)
+        _media = OrZero(wrappedValue: view.media)
         self.entry = entry
         self.event = event
     }
@@ -429,6 +447,7 @@ nonisolated extension GetEventDetailResponseDTO {
         event = other.event
         season = other.season
         _photoIds = OrZero(wrappedValue: other.photoIds)
+        _media = OrZero(wrappedValue: other.media)
         _appearances = OrZero(wrappedValue: appearances)
     }
 }
@@ -562,5 +581,6 @@ nonisolated extension AppearanceViewDTO {
         self.appearance = appearance
         _results = OrZero(wrappedValue: results)
         _photoIds = OrZero(wrappedValue: photoIds)
+        _media = OrZero(wrappedValue: [])
     }
 }

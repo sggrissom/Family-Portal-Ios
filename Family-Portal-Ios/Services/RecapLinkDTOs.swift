@@ -15,6 +15,8 @@ nonisolated struct RecapPerformanceInputDTO: Encodable, Sendable, Equatable {
     let when: String
     let matchup: String
     let results: [RecapResultDTO]
+    /// The performance's photos and videos the sender left ticked. Each must be attached to it on the server, and not failed.
+    var mediaIds: [Int] = []
 }
 
 nonisolated struct RecapRoutineInputDTO: Encodable, Sendable, Equatable {
@@ -32,6 +34,10 @@ nonisolated struct RecapInputDTO: Encodable, Sendable, Equatable {
     let place: String
     let snapshotLabel: String
     let routines: [RecapRoutineInputDTO]
+    /// The event's own photos and videos the sender left ticked.
+    var mediaIds: [Int] = []
+    /// The picture shown when the link is posted: one of the ticked photos or ready videos, or 0 for no image.
+    var previewMediaId: Int = 0
 }
 
 nonisolated struct CreateRecapLinkRequestDTO: Encodable, Sendable {

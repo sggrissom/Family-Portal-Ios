@@ -162,6 +162,7 @@ nonisolated extension Fixture {
         _ appearance: [String: Any],
         results: [[String: Any]] = [],
         photoIds: [Int] = [],
+        media: [[String: Any]] = [],
         entry: [String: Any],
         event: [String: Any]
     ) -> [String: Any] {
@@ -169,9 +170,15 @@ nonisolated extension Fixture {
             "appearance": appearance,
             "results": results,
             "photoIds": photoIds,
+            "media": media,
             "entry": entry,
             "event": event
         ]
+    }
+
+    /// An attached photo or video as the server describes it: `mediaKind` 0 photo, 1 video; `status` 0 ready, 1 processing, 2 failed.
+    static func mediaRef(id: Int, mediaKind: Int = 0, status: Int = 0) -> [String: Any] {
+        ["id": id, "mediaKind": mediaKind, "status": status]
     }
 
     static func seasonSummary(
@@ -228,9 +235,10 @@ nonisolated extension Fixture {
         event: [String: Any],
         season: [String: Any],
         photoIds: [Int] = [],
+        media: [[String: Any]] = [],
         appearances: [[String: Any]] = []
     ) -> [String: Any] {
-        ["event": event, "season": season, "photoIds": photoIds, "appearances": appearances]
+        ["event": event, "season": season, "photoIds": photoIds, "media": media, "appearances": appearances]
     }
 
     static func entryHistory(
