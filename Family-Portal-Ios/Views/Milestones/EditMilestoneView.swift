@@ -3,9 +3,7 @@ import SwiftData
 
 struct EditMilestoneView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @Environment(SyncService.self) private var syncService
-    @Environment(ErrorPresenter.self) private var errorPresenter
+    @Environment(FamilyRecords.self) private var records
     @Environment(NetworkMonitor.self) private var network
 
     let milestone: Milestone
@@ -13,15 +11,15 @@ struct EditMilestoneView: View {
     @State private var descriptionText: String
     @State private var category: MilestoneCategory
     @State private var context: String
-    /// Compared with `initialRecordWhen`, so an untouched date resends the milestone's own assertion rather than one rebuilt from the form.
     @State private var recordWhen: RecordWhenEntry
-    private let initialRecordWhen: RecordWhenEntry
     @State private var selectedPhotoIds: Set<UUID> = []
     @State private var didSeedSelection = false
     @State private var isReadingPhotos = false
     @State private var newPhotos: [PickedMilestonePhoto] = []
     /// `SuggestMilestonePhotos`' answer, as server ids, best first. Offered, never attached until tapped.
     @State private var suggestedPhotoRemoteIds: [Int] = []
+    @State private var error: String?
+    @State private var isSaving = false
     @FocusState private var isTextFocused: Bool
 
     /// Every photo in the store, so an attachment made elsewhere can be matched back to a local record — see `milestonePhotoChoices`.
@@ -32,9 +30,7 @@ struct EditMilestoneView: View {
         _descriptionText = State(initialValue: milestone.descriptionText)
         _category = State(initialValue: milestone.category)
         _context = State(initialValue: milestone.context)
-        let entry = RecordWhenEntry(recordTime: milestone.recordTime, date: milestone.date)
-        _recordWhen = State(initialValue: entry)
-        initialRecordWhen = entry
+        _recordWhen = State(initialValue: RecordWhenEntry(recordTime: milestone.recordTime, date: milestone.date))
     }
 
     private var birthday: Date? {
@@ -118,6 +114,14 @@ struct EditMilestoneView: View {
                     emptyDescription: "Tag \(milestone.person?.name ?? "this person") in a photo to attach it to a moment.",
                     selection: $selectedPhotoIds
                 )
+
+                if let error {
+                    Section {
+                        Text(error)
+                            .foregroundStyle(.red)
+                            .font(.subheadline)
+                    }
+                }
             }
             // The `@Query` this needs isn't available in `init`, and re-seeding on the way back from the picker would undo the user's edits.
             .task {
@@ -137,10 +141,10 @@ struct EditMilestoneView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(Copy.milestone.save) {
+                    Button(isSaving ? Copy.milestone.saving : Copy.milestone.save) {
                         save()
                     }
-                    .disabled(!isValid || isReadingPhotos)
+                    .disabled(!isValid || isReadingPhotos || isSaving)
                 }
             }
         }
@@ -171,47 +175,30 @@ struct EditMilestoneView: View {
 
     private func save() {
         guard !isReadingPhotos else { return }
-        // The server takes the date with every update except an interview answer's, whose date belongs to the interview.
-        var recordTime: RecordTime?
-        if !isAnswer {
-            if recordWhen == initialRecordWhen, let stored = milestone.recordTime {
-                recordTime = stored
-            } else {
-                var entry = recordWhen
-                entry.anchorPersonId = milestone.person?.serverId ?? 0
-                if let problem = entry.problem(isMoment: true, birthday: birthday) {
-                    errorPresenter.report(message: problem, title: "Couldn't Save Moment")
-                    return
-                }
-                recordTime = entry.recordTime(isMoment: true, birthday: birthday)
-            }
-        }
-        milestone.category = category
-        milestone.setEntry(descriptionText, context: context)
-        if let recordTime {
-            milestone.recordTime = recordTime
-            milestone.date = recordTime.isExactDay ? (DaySummaries.date(of: recordTime.from) ?? milestone.date) : RecordWhenEntry.sortDate(recordTime)
-        }
-        let sentRecordTime = recordTime
-
-        // `photoIds` is the complete set the milestone should end up with, so an empty selection detaches everything — safe only once the seed has run, since before that an empty selection means "not loaded yet".
+        var draft = MomentDraft(editing: milestone)
+        draft.category = category
+        draft.text = descriptionText
+        draft.context = context
+        draft.when = recordWhen
+        // `photos` is the complete set the moment should end up with, so an empty selection detaches everything — safe only once the seed has run, since before that an empty selection means "not loaded yet". New pieces then join what the moment already has.
         let chosen = didSeedSelection ? photoChoices.filter { selectedPhotoIds.contains($0.id) } : nil
-        let attached = attachedChoices
-        let picked = newPhotos
+        draft.photos = chosen ?? (newPhotos.isEmpty ? nil : attachedChoices)
+        draft.newPhotos = newPhotos
+        if let problem = draft.problem() {
+            error = problem
+            return
+        }
 
-        dismiss()
-
-        Task { [milestone, modelContext] in
+        error = nil
+        isSaving = true
+        Task {
             do {
-                var photos = chosen
-                if let artist = milestone.person, !picked.isEmpty {
-                    // New pieces join the selection — or, without a seeded one, what the milestone already has.
-                    photos = (chosen ?? attached)
-                        + (try await MilestonePhotoUploads.queue(picked, artist: artist, context: modelContext, syncService: syncService))
-                }
-                try await syncService.updateMilestone(milestone, photos: photos, recordTime: sentRecordTime)
-            } catch {
-                errorPresenter.report(error, title: "Couldn't Save Moment")
+                try await records.save(draft)
+                dismiss()
+            } catch let failure {
+                // Nothing was changed, so the form stays open with the edit.
+                error = failure.localizedDescription
+                isSaving = false
             }
         }
     }

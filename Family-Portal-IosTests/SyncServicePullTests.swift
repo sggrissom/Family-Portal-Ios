@@ -176,9 +176,9 @@ struct SyncServicePullTests {
 
         harness.monitor.isConnected = false
         let milestone = try #require(try harness.context.fetch(FetchDescriptor<Milestone>()).first)
-        milestone.descriptionText = "First steps, unaided"
-        try harness.context.save()
-        try await harness.service.updateMilestone(milestone)
+        var draft = MomentDraft(editing: milestone)
+        draft.text = "First steps, unaided"
+        try await harness.records.save(draft)
 
         // The server has not seen the edit yet, so it still answers with the old wording.
         harness.monitor.isConnected = true
