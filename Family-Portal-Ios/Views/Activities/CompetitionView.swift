@@ -309,7 +309,8 @@ struct CompetitionView: View {
     private func content(_ response: GetEventDetailResponseDTO) -> some View {
         // The season summary carries the activity's kind; without it the screen renders "Event", the one word the label map exists to avoid.
         let baseLabels = ActivityLabels.forKind(response.season.kind)
-        let labels = response.event.noncompetitive == true ? baseLabels.forPerformanceEvent() : baseLabels
+        let noncompetitive = response.event.noncompetitive == true
+        let labels = noncompetitive ? baseLabels.forPerformanceEvent() : baseLabels
         let people = ActivityPeople(self.people)
         let rows = localRows(response)
         let appearances = rows?.map(\.detail) ?? response.appearances
@@ -326,7 +327,7 @@ struct CompetitionView: View {
             }
 
             ForEach(cards(appearances)) { card in
-                routineCard(card, labels: labels, people: people, localById: localById)
+                routineCard(card, labels: labels, noncompetitive: noncompetitive, people: people, localById: localById)
             }
 
             if appearances.isEmpty && (!editable || cards(appearances).isEmpty) {
@@ -344,7 +345,10 @@ struct CompetitionView: View {
     }
 
     @ViewBuilder
-    private func routineCard(_ card: CompetitionRoutine, labels: ActivityLabels, people: ActivityPeople, localById: [Int: LocalPerformanceRow]) -> some View {
+    private func routineCard(
+        _ card: CompetitionRoutine, labels: ActivityLabels, noncompetitive: Bool,
+        people: ActivityPeople, localById: [Int: LocalPerformanceRow]
+    ) -> some View {
         if card.appearances.isEmpty {
             if editable {
                 Button {
@@ -359,7 +363,7 @@ struct CompetitionView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Label(response.event.noncompetitive == true ? "Add performance" : "Record results", systemImage: "plus.circle")
+                        Label(noncompetitive ? "Add performance" : "Record results", systemImage: "plus.circle")
                             .font(.subheadline.weight(.semibold))
                     }
                     .padding()
