@@ -537,6 +537,7 @@ nonisolated enum Copy {
 
     /// Clip wording shared with the web's `video-clips.tsx` and `VideoPlayer`.
     enum clips {
+        static let unplayable = "This clip no longer fits the video"
         static let heading = "Clips"
         static let watchFullVideo = "Watch full video"
         static let play = "Play"

@@ -202,6 +202,18 @@ struct VideoClipTests {
         #expect(model.selected?.id == 5)
     }
 
+    @Test("A shortened, unplayable clip remains listed but cannot select playback")
+    func shortenedClip() throws {
+        var record = Self.clip(id: 5, startMs: 1000, endMs: 1100)
+        record["unplayable"] = true
+        let model = VideoClipsModel(videoId: 42, linkedId: 5)
+        model.apply(try Self.clips([record]))
+        #expect(model.clips.count == 1)
+        #expect(model.selected == nil)
+        model.select(5)
+        #expect(model.selected == nil)
+    }
+
     @Test("A clip link opens the video with the clip selected")
     func clipLink() throws {
         let url = try #require(DeepLink.clipURL(videoId: 42, clipId: 6))

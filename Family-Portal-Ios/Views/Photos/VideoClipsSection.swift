@@ -35,7 +35,7 @@ final class VideoClipsModel {
     }
 
     var selected: VideoClipDTO? {
-        selectedId.flatMap { id in clips.first { $0.id == id } }
+        selectedId.flatMap { id in clips.first { $0.id == id && !$0.unplayable } }
     }
 
     /// Whether the linked clip is still being looked for, so the player should wait for it.
@@ -116,8 +116,8 @@ struct VideoClipList: View {
     }
 
     private func row(_ clip: VideoClipDTO) -> some View {
-        let isSelected = clip.id == clips.selectedId
-        let length = VideoDuration.format(milliseconds: ClipTimes.length(clip.bounds))
+        let isSelected = clip.id == clips.selectedId && !clip.unplayable
+        let length = clip.unplayable ? Copy.clips.unplayable : VideoDuration.format(milliseconds: ClipTimes.length(clip.bounds))
         return HStack(spacing: 8) {
             Button {
                 onSelect(clip.id)
@@ -143,6 +143,7 @@ struct VideoClipList: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(clip.unplayable)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
 
             Button {
