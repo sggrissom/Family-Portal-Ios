@@ -6,6 +6,8 @@ struct PhotoThumbnailView: View {
     var remoteId: String? = nil
     /// Set for a video, to its length in milliseconds (0 when unknown): the poster gets a play badge. `Photo.videoBadgeDuration` supplies it.
     var videoDurationMs: Int? = nil
+    /// A video's clips, for the "N clips" badge; 0 shows none.
+    var clipCount: Int = 0
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -44,7 +46,12 @@ struct PhotoThumbnailView: View {
         }
         .overlay(alignment: .topLeading) {
             if let videoDurationMs {
-                VideoBadge(durationMs: videoDurationMs)
+                VStack(alignment: .leading, spacing: 0) {
+                    VideoBadge(durationMs: videoDurationMs)
+                    if clipCount > 0 {
+                        ClipCountBadge(count: clipCount)
+                    }
+                }
             }
         }
         .aspectRatio(1, contentMode: .fit)

@@ -82,6 +82,8 @@ final class PhotoBrowseService {
     private(set) var places: [PhotoPlaceCountDTO]?
     /// Server ids at a place, in the server's order (newest first), per question asked.
     private var placePhotos: [PhotoSearchRequest: [Int]] = [:]
+    /// Videos with clips → how many, for the gallery's "N clips" badge: from the same listing as the groups, then kept current by each video's page.
+    private(set) var clipCounts: [Int: Int] = [:]
     private var isLoadingGroups = false
 
     private let apiClient: APIClient
@@ -96,8 +98,15 @@ final class PhotoBrowseService {
         defer { isLoadingGroups = false }
         do {
             var found = SimilarGroups()
-            try await listAll(ListFamilyPhotosRequestDTO(collapseSimilar: true)) { found.add($0) }
+            var counts: [Int: Int] = [:]
+            try await listAll(ListFamilyPhotosRequestDTO(collapseSimilar: true)) { items in
+                found.add(items)
+                for item in items {
+                    if let count = item.clipCount, count > 0 { counts[item.image.id] = count }
+                }
+            }
             groups = found
+            clipCounts.merge(counts) { _, listed in listed }
         } catch {
             AppLog.ui.error("Similar photo groups unavailable: \(String(describing: error), privacy: .public)")
         }
@@ -128,10 +137,20 @@ final class PhotoBrowseService {
         return ids
     }
 
+    func clipCount(of videoId: Int?) -> Int {
+        videoId.flatMap { clipCounts[$0] } ?? 0
+    }
+
+    /// What a video's page found, so the badge and the delete warning needn't wait for the next listing.
+    func setClipCount(_ count: Int, videoId: Int) {
+        clipCounts[videoId] = count > 0 ? count : nil
+    }
+
     func removeAll() {
         groups = nil
         places = nil
         placePhotos = [:]
+        clipCounts = [:]
     }
 
     /// Every page of a listing, handed over as each arrives.

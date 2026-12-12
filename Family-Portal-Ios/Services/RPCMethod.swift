@@ -238,4 +238,7 @@ nonisolated enum RPCMethod: String, Sendable, CaseIterable {
     // Online only and never queued.
 
     case listVideoClips = "ListVideoClips"
+    case createVideoClip = "CreateVideoClip"
+    case updateVideoClip = "UpdateVideoClip"
+    case deleteVideoClip = "DeleteVideoClip"
 }

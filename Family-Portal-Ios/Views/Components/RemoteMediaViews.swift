@@ -42,8 +42,8 @@ struct RemoteMediaView<Still: View>: View {
     private let still: Still
 
     @Environment(NetworkMonitor.self) private var network
-    /// `mediaKind` from `GetPhoto`, for a server id the mirror doesn't hold.
-    @State private var fetchedKind: Int?
+    /// `GetPhoto`'s record, for a server id the mirror doesn't hold.
+    @State private var fetched: ImageDTO?
 
     init(remoteId: Int, local: Photo?, startMs: Int = 0, clipId: Int? = nil, @ViewBuilder still: () -> Still) {
         self.remoteId = remoteId
@@ -55,20 +55,20 @@ struct RemoteMediaView<Still: View>: View {
 
     private var isVideo: Bool {
         if let local { return local.isVideo }
-        return fetchedKind == MediaKind.video.rawValue
+        return fetched?.mediaKind == MediaKind.video.rawValue
     }
 
     var body: some View {
         Group {
             if isVideo {
-                VideoPlayerSection(photo: local, remoteId: remoteId, startMs: startMs, clipId: clipId)
+                VideoPlayerSection(photo: local, remoteId: remoteId, startMs: startMs, clipId: clipId, fetched: fetched)
             } else {
                 still
             }
         }
         .task(id: network.isConnected) {
-            guard local == nil, fetchedKind == nil, network.isConnected else { return }
-            fetchedKind = await AnalysisService.shared.photoDetails(photoId: remoteId)?.image.mediaKind
+            guard local == nil, fetched == nil, network.isConnected else { return }
+            fetched = await AnalysisService.shared.photoDetails(photoId: remoteId)?.image
         }
     }
 }

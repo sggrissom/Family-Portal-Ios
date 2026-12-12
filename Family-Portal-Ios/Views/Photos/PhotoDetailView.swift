@@ -42,7 +42,7 @@ struct PhotoDetailView: View {
                         }
                     }
                 } message: {
-                    Text(photo.isVideo ? Copy.video.deleteMessage : "This photo will be permanently deleted.")
+                    Text(photo.isVideo ? Copy.video.deleteWarning(clipCount: PhotoBrowseService.shared.clipCount(of: photo.serverId)) : "This photo will be permanently deleted.")
                 }
         } else {
             ContentUnavailableView("Photo Not Found", systemImage: "photo.slash")
