@@ -252,7 +252,8 @@ final class ActivityService {
         location: String,
         startDate: Date?,
         endDate: Date?,
-        notes: String
+        notes: String,
+        noncompetitive: Bool? = nil
     ) async throws -> ActivityEventDTO {
         let response: ActivityEventResponseDTO = try await apiClient.callRPC(
             .createEvent,
@@ -263,7 +264,8 @@ final class ActivityService {
                 location: ActivityFieldLimit.name.clamp(location),
                 startDate: ServerDateFormat.requestString(startDate),
                 endDate: ServerDateFormat.requestString(endDate),
-                notes: ActivityFieldLimit.notes.clamp(notes)
+                notes: ActivityFieldLimit.notes.clamp(notes),
+                noncompetitive: noncompetitive
             )
         )
         return response.event
@@ -276,7 +278,8 @@ final class ActivityService {
         location: String,
         startDate: Date?,
         endDate: Date?,
-        notes: String
+        notes: String,
+        noncompetitive: Bool? = nil
     ) async throws -> ActivityEventDTO {
         let response: ActivityEventResponseDTO = try await apiClient.callRPC(
             .updateEvent,
@@ -287,7 +290,8 @@ final class ActivityService {
                 location: ActivityFieldLimit.name.clamp(location),
                 startDate: ServerDateFormat.requestString(startDate),
                 endDate: ServerDateFormat.requestString(endDate),
-                notes: ActivityFieldLimit.notes.clamp(notes)
+                notes: ActivityFieldLimit.notes.clamp(notes),
+                noncompetitive: noncompetitive
             )
         )
         return response.event
@@ -308,7 +312,9 @@ final class ActivityService {
         division: String,
         level: String,
         notes: String,
-        personIds: [Int]
+        personIds: [Int],
+        roles: [Int: String]? = nil,
+        productionRun: ProductionRunInputDTO? = nil
     ) async throws -> EntryViewDTO {
         let response: ActivityEntryResponseDTO = try await apiClient.callRPC(
             .createEntry,
@@ -320,7 +326,9 @@ final class ActivityService {
                 division: ActivityFieldLimit.label.clamp(division),
                 level: ActivityFieldLimit.label.clamp(level),
                 notes: ActivityFieldLimit.notes.clamp(notes),
-                personIds: personIds
+                personIds: personIds,
+                roles: roles,
+                productionRun: productionRun
             )
         )
         return response.entry
@@ -333,7 +341,9 @@ final class ActivityService {
         style: String,
         division: String,
         level: String,
-        notes: String
+        notes: String,
+        personIds: [Int]? = nil,
+        roles: [Int: String]? = nil
     ) async throws -> EntryViewDTO {
         let response: ActivityEntryResponseDTO = try await apiClient.callRPC(
             .updateEntry,
@@ -344,7 +354,9 @@ final class ActivityService {
                 style: ActivityFieldLimit.label.clamp(style),
                 division: ActivityFieldLimit.label.clamp(division),
                 level: ActivityFieldLimit.label.clamp(level),
-                notes: ActivityFieldLimit.notes.clamp(notes)
+                notes: ActivityFieldLimit.notes.clamp(notes),
+                personIds: personIds,
+                roles: roles
             )
         )
         return response.entry

@@ -42,11 +42,28 @@ nonisolated struct ActivityLabels: Equatable, Sendable {
         roster: "Members"
     )
 
+    static let theater = ActivityLabels(
+        event: "Event",
+        eventPlural: "Events",
+        entry: "Production",
+        entryPlural: "Productions",
+        appearance: "Showing",
+        appearancePlural: "Showings",
+        roster: "Cast and crew"
+    )
+
+    func forPerformanceEvent() -> ActivityLabels {
+        ActivityLabels(event: "Performance", eventPlural: "Performances", entry: entry,
+                       entryPlural: entryPlural, appearance: appearance,
+                       appearancePlural: appearancePlural, roster: roster)
+    }
+
     /// Unknown kinds fall to generic, the same fallback `normalizeActivityKind` applies on write.
     static func forKind(_ kind: String) -> ActivityLabels {
         switch kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case ActivityKind.dance: return .dance
         case ActivityKind.sport: return .sport
+        case ActivityKind.theater: return .theater
         default: return .generic
         }
     }
@@ -58,12 +75,15 @@ nonisolated enum ActivityKind {
     static let sport = "sport"
     static let generic = "generic"
 
-    static let all = [dance, sport, generic]
+    static let theater = "theater"
+
+    static let all = [dance, sport, theater, generic]
 
     static func symbol(_ kind: String) -> String {
         switch kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case dance: return "figure.dance"
         case sport: return "sportscourt"
+        case theater: return "theatermasks"
         default: return "star"
         }
     }
@@ -72,6 +92,7 @@ nonisolated enum ActivityKind {
         switch kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case dance: return "Dance"
         case sport: return "Sport"
+        case theater: return "Theater"
         default: return "Other"
         }
     }

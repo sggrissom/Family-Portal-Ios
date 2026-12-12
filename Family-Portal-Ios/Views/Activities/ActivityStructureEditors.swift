@@ -337,6 +337,7 @@ struct CompetitionEditorView: View {
     @State private var name: String
     @State private var host: String
     @State private var location: String
+    @State private var noncompetitive: Bool
     @State private var start: ActivityDateField
     @State private var end: ActivityDateField
     @State private var notes: String
@@ -359,6 +360,7 @@ struct CompetitionEditorView: View {
         self.onDeleted = onDeleted
         _name = State(initialValue: existing?.name ?? "")
         _host = State(initialValue: existing?.host ?? "")
+        _noncompetitive = State(initialValue: existing?.noncompetitive ?? (existing == nil && labels == .theater))
         _location = State(initialValue: existing?.location ?? "")
         _start = State(initialValue: existing.map { ActivityDateField($0.startDate) } ?? ActivityDateField())
         _end = State(initialValue: existing.map { ActivityDateField($0.endDate) } ?? ActivityDateField())
@@ -376,6 +378,7 @@ struct CompetitionEditorView: View {
 
                 Section {
                     ActivityTextField(prompt: "Name", text: $name, limit: ActivityFieldLimit.name.characters)
+                    Toggle("Noncompetitive performance", isOn: $noncompetitive)
                     ActivityTextField(prompt: "Host", text: $host, suggestions: hostSuggestions)
                     ActivityTextField(prompt: "Location", text: $location, limit: ActivityFieldLimit.name.characters)
                 }
@@ -411,12 +414,12 @@ struct CompetitionEditorView: View {
             if let existing {
                 _ = try await service.updateEvent(
                     id: existing.id, name: name, host: host, location: location,
-                    startDate: start.date, endDate: end.date, notes: notes
+                    startDate: start.date, endDate: end.date, notes: notes, noncompetitive: noncompetitive
                 )
             } else {
                 _ = try await service.createEvent(
                     seasonId: seasonId, name: name, host: host, location: location,
-                    startDate: start.date, endDate: end.date, notes: notes
+                    startDate: start.date, endDate: end.date, notes: notes, noncompetitive: noncompetitive
                 )
             }
         }
@@ -472,6 +475,13 @@ struct RoutineEditorView: View {
     @State private var level: String
     @State private var notes: String
     @State private var roster: [Int]
+    @State private var roles: [Int: String]
+    @State private var addRun: Bool
+    @State private var runStart = ActivityDateField()
+    @State private var runEnd = ActivityDateField()
+    @State private var venue = ""
+
+    private var isTheater: Bool { labels == .theater }
     @State private var saveError: String?
     @State private var isSaving = false
 
@@ -496,10 +506,13 @@ struct RoutineEditorView: View {
         _level = State(initialValue: existing?.entry.level ?? "")
         _notes = State(initialValue: existing?.entry.notes ?? "")
         _roster = State(initialValue: existing?.personIds ?? [])
+        _roles = State(initialValue: existing?.roles ?? [:])
+        _addRun = State(initialValue: existing == nil && labels == .theater)
     }
 
     private var isValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (!addRun || !ActivityDateField.endsBeforeStart(runStart, runEnd))
     }
 
     var body: some View {
@@ -509,10 +522,12 @@ struct RoutineEditorView: View {
 
                 Section {
                     ActivityTextField(prompt: "Name", text: $name, limit: ActivityFieldLimit.name.characters)
-                    ActivityTextField(prompt: "Format", text: $format, suggestions: vocabulary?.formats ?? [])
-                    ActivityTextField(prompt: "Style", text: $style, suggestions: vocabulary?.styles ?? [])
-                    ActivityTextField(prompt: "Division", text: $division, suggestions: vocabulary?.divisions ?? [])
-                    ActivityTextField(prompt: "Level", text: $level, suggestions: vocabulary?.levels ?? [])
+                    if !isTheater {
+                        ActivityTextField(prompt: "Format", text: $format, suggestions: vocabulary?.formats ?? [])
+                        ActivityTextField(prompt: "Style", text: $style, suggestions: vocabulary?.styles ?? [])
+                        ActivityTextField(prompt: "Division", text: $division, suggestions: vocabulary?.divisions ?? [])
+                        ActivityTextField(prompt: "Level", text: $level, suggestions: vocabulary?.levels ?? [])
+                    }
                 }
 
                 Section(labels.roster) {
@@ -526,6 +541,30 @@ struct RoutineEditorView: View {
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.trailing)
                         }
+                    }
+                    if isTheater {
+                        ForEach(roster, id: \.self) { id in
+                            if let name = ActivityPeople(people).name(id) {
+                                ActivityTextField(
+                                    prompt: "Role for \(name)",
+                                    text: Binding(get: { roles[id] ?? "" }, set: { roles[id] = $0 }),
+                                    limit: ActivityFieldLimit.name.characters
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if isTheater && existing == nil {
+                    Section {
+                        Toggle("Add a performance for this production", isOn: $addRun)
+                        if addRun {
+                            ActivityTextField(prompt: "Venue", text: $venue, limit: ActivityFieldLimit.name.characters)
+                        }
+                    }
+                    if addRun {
+                        ActivityDateRangeSection(start: $runStart, end: $runEnd,
+                                                 startLabel: "Opening date", endLabel: "Closing date")
                     }
                 }
 
@@ -553,17 +592,23 @@ struct RoutineEditorView: View {
             if let existing {
                 _ = try await service.updateEntry(
                     id: existing.entry.id, name: name, format: format,
-                    style: style, division: division, level: level, notes: notes
+                    style: style, division: division, level: level, notes: notes,
+                    personIds: isTheater ? roster : nil, roles: isTheater ? roles : nil
                 )
                 // Two calls on edit because the backend splits them. The roster goes second: if the details fail, nothing has changed at all.
-                if roster != existing.personIds {
+                if !isTheater && roster != existing.personIds {
                     _ = try await service.setEntryRoster(entryId: existing.entry.id, personIds: roster)
                 }
             } else {
                 _ = try await service.createEntry(
                     seasonId: seasonId, name: name, format: format,
                     style: style, division: division, level: level,
-                    notes: notes, personIds: roster
+                    notes: notes, personIds: roster, roles: isTheater ? roles : nil,
+                    productionRun: addRun ? ProductionRunInputDTO(
+                        startDate: ServerDateFormat.requestString(runStart.date),
+                        endDate: ServerDateFormat.requestString(runEnd.date),
+                        location: venue
+                    ) : nil
                 )
             }
         }

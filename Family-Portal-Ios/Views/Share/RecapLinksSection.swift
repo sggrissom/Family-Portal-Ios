@@ -20,6 +20,7 @@ struct RecapLinksSection: View {
     @State private var links: [RecapLinkDTO] = []
     @State private var loadError: String?
     @State private var expiresInDays = 30
+    @State private var introduction = ""
     @State private var confirming = false
     @State private var publishing = false
     @State private var created: URL?
@@ -28,6 +29,11 @@ struct RecapLinksSection: View {
     @State private var revoking: Int?
 
     private typealias Strings = Copy.share.recapLink
+
+    private var publicIntroduction: String? {
+        let text = String(introduction.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
+        return text.isEmpty ? nil : text
+    }
 
     var body: some View {
         Section {
@@ -38,6 +44,9 @@ struct RecapLinksSection: View {
                     .foregroundStyle(.secondary)
             } else if confirming {
                 Text(Strings.confirm(included, showsNames: share.routines.contains { $0.roster != nil }, lasts: lasts))
+                if let publicIntroduction {
+                    Text(publicIntroduction)
+                }
                 Button {
                     Task { await publish() }
                 } label: {
@@ -53,6 +62,7 @@ struct RecapLinksSection: View {
                 Button(Strings.cancel, role: .cancel) { confirming = false }
                     .disabled(publishing)
             } else {
+                TextField("Introduction for link recipients (optional)", text: $introduction, axis: .vertical)
                 mediaRows
                 Picker(Strings.lasts, selection: $expiresInDays) {
                     ForEach(Strings.expiryOptions, id: \.days) { option in
@@ -341,7 +351,7 @@ struct RecapLinksSection: View {
             let response = try await service.createRecapLink(
                 eventId: context.eventId,
                 expiresInDays: expiresInDays,
-                recap: share.recapInput(revisions: context.revisions)
+                recap: share.recapInput(revisions: context.revisions, introduction: publicIntroduction)
             )
             created = URL(string: response.url)
             copied = false

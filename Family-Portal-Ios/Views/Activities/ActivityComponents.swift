@@ -166,9 +166,13 @@ struct ActivityPeople {
         personIds.compactMap { namesById[$0] }
     }
 
-    func rosterText(_ personIds: [Int]) -> String? {
+    func rosterText(_ personIds: [Int], roles: [Int: String]? = nil) -> String? {
         guard !personIds.isEmpty else { return nil }
-        let resolved = names(personIds)
+        let resolved = personIds.compactMap { id -> String? in
+            guard let name = namesById[id] else { return nil }
+            guard let role = roles?[id], !role.isEmpty else { return name }
+            return "\(name) (\(role))"
+        }
         let unknown = personIds.count - resolved.count
 
         if resolved.isEmpty {
@@ -368,7 +372,7 @@ struct AppearanceDetailRow: View {
 
             if detail.results.isEmpty {
                 if !matchup.isRecorded {
-                    Text("No results recorded")
+                    Text(detail.event.noncompetitive == true ? "Performed" : "No results recorded")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

@@ -108,17 +108,24 @@ struct RoutineView: View {
     }
 
     private func stats(_ response: GetEntryHistoryResponseDTO, labels: ActivityLabels) -> some View {
-        let events = Set(response.appearances.map(\.event.id)).count
-        let best = ActivityResults.bestFinish(response.appearances) { $0.results }
-        let tally = Matchups.tally(response.appearances.map { Matchup($0.appearance) })
+        let scored = response.appearances.filter { $0.event.noncompetitive != true }
+        let events = Set(scored.map(\.event.id)).count
+        let performances = Set(response.appearances.filter { $0.event.noncompetitive == true }.map(\.event.id)).count
+        let best = ActivityResults.bestFinish(scored) { $0.results }
+        let tally = Matchups.tally(scored.map { Matchup($0.appearance) })
         let record = Matchups.recordText(tally)
-        let adjudications = ActivityResults.adjudicationCounts(response.appearances.flatMap(\.results))
+        let adjudications = ActivityResults.adjudicationCounts(scored.flatMap(\.results))
 
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], alignment: .leading, spacing: 10) {
-            statTile(
-                value: "\(events)",
-                caption: (events == 1 ? labels.event : labels.eventPlural).lowercased()
-            )
+            if events > 0 || performances == 0 {
+                statTile(
+                    value: "\(events)",
+                    caption: (events == 1 ? labels.event : labels.eventPlural).lowercased()
+                )
+            }
+            if performances > 0 {
+                statTile(value: "\(performances)", caption: performances == 1 ? "performance event" : "performance events")
+            }
             if let best, let rank = best.result.rank {
                 statTile(value: ActivityResults.ordinal(rank), caption: "best, at \(best.view.event.name)")
             }
@@ -159,7 +166,7 @@ struct RoutineView: View {
                         .font(.subheadline)
                 }
 
-                if let roster = people.rosterText(response.entry.personIds) {
+                if let roster = people.rosterText(response.entry.personIds, roles: response.entry.roles) {
                     Label("\(labels.roster): \(roster)", systemImage: "person.2")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
