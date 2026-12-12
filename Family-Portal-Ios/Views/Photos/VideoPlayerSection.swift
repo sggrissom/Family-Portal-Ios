@@ -382,18 +382,24 @@ struct VideoPlayerSection: View {
         VStack(spacing: 12) {
             if clips.linkMissing {
                 ContentUnavailableView(Copy.clips.notFound, systemImage: "film", description: Text(Copy.clips.notFoundBody))
+            } else if clips.awaitingLink, clips.phase == .failed {
+                VStack(spacing: 8) {
+                    message(Copy.video.unavailableTitle, Copy.video.unavailableBody, systemImage: "exclamationmark.icloud")
+                    Button {
+                        Task { await loadVideo() }
+                    } label: {
+                        Label(Copy.video.tryAgain, systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!network.isConnected)
+                }
             } else {
                 playerAndClips
             }
         }
         .padding(.horizontal)
         .task(id: network.isConnected) {
-            if network.isConnected, clips.awaitingLink {
-                await clips.load()
-                guard !clips.linkMissing else { return }
-                model.setClip(clips.selected?.bounds, play: false)
-            }
-            await model.load(isConnected: network.isConnected)
+            await loadVideo()
         }
         .task(id: network.isConnected) {
             guard network.isConnected, !clips.awaitingLink else { return }
@@ -404,6 +410,18 @@ struct VideoPlayerSection: View {
             if let status, let photo, status != photo.status { photo.status = status }
         }
         .onDisappear { model.stop() }
+    }
+
+    /// A clip link must resolve before the source player loads. Transient failures
+    /// leave the link pending so retry cannot silently switch to the full video.
+    private func loadVideo() async {
+        if network.isConnected, clips.awaitingLink {
+            await clips.load()
+            guard !clips.linkMissing, !clips.awaitingLink else { return }
+            model.setClip(clips.selected?.bounds, play: false)
+        }
+        guard !clips.linkMissing else { return }
+        await model.load(isConnected: network.isConnected)
     }
 
     @ViewBuilder
