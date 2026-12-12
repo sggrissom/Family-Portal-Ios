@@ -12,6 +12,7 @@ struct PerformanceEditorView: View {
     let entries: [EntryViewDTO]
     let activityId: Int?
     let activityKind: String
+    let noncompetitive: Bool
     let labels: ActivityLabels
     /// Hands the page the server's copy of what was written, so it shows without another read. Called even after Cancel: the server may have committed the write regardless, and the page should say so.
     let onChange: @MainActor (PerformanceChange) -> Void
@@ -54,6 +55,7 @@ struct PerformanceEditorView: View {
         entries: [EntryViewDTO],
         activityId: Int?,
         activityKind: String,
+        noncompetitive: Bool = false,
         labels: ActivityLabels,
         local: LocalSave? = nil,
         onChange: @escaping @MainActor (PerformanceChange) -> Void
@@ -63,6 +65,7 @@ struct PerformanceEditorView: View {
         self.entries = entries
         self.activityId = activityId
         self.activityKind = activityKind
+        self.noncompetitive = noncompetitive
         self.labels = labels
         self.onChange = onChange
         self.local = local
@@ -106,13 +109,13 @@ struct PerformanceEditorView: View {
                     entrySection
                 }
 
-                ForEach($drafts) { $draft in
-                    resultSection($draft)
+                if !noncompetitive {
+                    ForEach($drafts) { $draft in
+                        resultSection($draft)
+                    }
+                    addResultSection
+                    AppearanceMatchupSection(draft: $matchup, labels: labels)
                 }
-
-                addResultSection
-
-                AppearanceMatchupSection(draft: $matchup, labels: labels)
                 AppearanceDateSection(field: $occurredAt, labels: labels)
                 AppearanceNotesSection(notes: $notes)
 

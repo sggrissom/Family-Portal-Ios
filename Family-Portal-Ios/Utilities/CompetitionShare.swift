@@ -32,6 +32,7 @@ struct CompetitionShare: Equatable {
     }
 
     struct Performance: Identifiable, Equatable {
+        var noncompetitive: Bool = false
         let id: Int
         let when: String?
         let matchup: String?
@@ -137,7 +138,7 @@ struct CompetitionShare: Equatable {
                 let heading = [performance.when, performance.matchup].compactMap { $0 }.joined(separator: " · ")
                 let indent = heading.isEmpty ? "" : "  "
                 if !heading.isEmpty { lines.append("• \(heading)") }
-                if performance.results.isEmpty && performance.matchup == nil {
+                if !performance.noncompetitive && performance.results.isEmpty && performance.matchup == nil {
                     lines.append("\(indent)• No results recorded")
                 }
                 for result in performance.results {
@@ -154,6 +155,7 @@ extension CompetitionShare {
 
     /// While the event is on or yet to come, or a performance has nothing recorded, the recap starts labelled as results so far.
     static func looksUnfinished(event: ActivityEventDTO, appearances: [AppearanceDetailDTO], today: String) -> Bool {
+        if event.noncompetitive == true { return false }
         let status = ActivityHome.eventStatus(
             start: ActivityHome.dayKey(event.startDate),
             end: ActivityHome.dayKey(event.endDate),
@@ -168,6 +170,7 @@ extension CompetitionShare {
         seasonName: String,
         routines: [CompetitionRoutine],
         rosters: [Int: [Int]],
+        roles: [Int: [Int: String]] = [:],
         people: ActivityPeople,
         options: Options,
         media: MediaSource = .init(),
@@ -188,13 +191,14 @@ extension CompetitionShare {
                     id: routine.entryId,
                     name: routine.name,
                     descriptors: routine.entry.map(ActivityEntryText.descriptors).flatMap { $0.isEmpty ? nil : $0 },
-                    roster: options.showsNames ? people.rosterText(rosters[routine.entryId] ?? []) : nil,
+                    roster: options.showsNames ? people.rosterText(rosters[routine.entryId] ?? [], roles: roles[routine.entryId]) : nil,
                     summary: routine.appearances.count > 1
                         ? Self.nonEmpty(Matchups.runSummary(routine.appearances.map { Matchup($0.appearance) }))
                         : nil,
                     performances: routine.appearances.map { detail in
                         let matchup = Matchup(detail.appearance)
                         return Performance(
+                            noncompetitive: event.noncompetitive == true,
                             id: detail.id,
                             when: spansDays ? ActivityDateText.occurred(detail.appearance, at: detail.event) : nil,
                             matchup: matchup.isRecorded ? matchup.parts.joined(separator: " · ") : nil,
@@ -256,7 +260,7 @@ extension CompetitionShare {
 extension CompetitionShare {
 
     /// The recap as a hosted link stores it, matching the web's fields. `revisions` are the server's, by performance id: the server refuses a performance whose revision has moved on, and keeps neither ids nor revisions.
-    func recapInput(revisions: [Int: Int]) -> RecapInputDTO {
+    func recapInput(revisions: [Int: Int], introduction: String? = nil) -> RecapInputDTO {
         RecapInputDTO(
             eventName: eventName,
             subtitle: [seasonName.isEmpty ? nil : seasonName, dates].compactMap { $0 }.joined(separator: " · "),
@@ -284,7 +288,8 @@ extension CompetitionShare {
                 )
             },
             mediaIds: Self.includedIds(media),
-            previewMediaId: preview ?? 0
+            previewMediaId: preview ?? 0,
+            introduction: introduction
         )
     }
 

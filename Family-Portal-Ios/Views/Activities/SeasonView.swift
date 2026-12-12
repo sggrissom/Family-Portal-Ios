@@ -246,7 +246,8 @@ struct SeasonView: View {
                                 .lineLimit(2)
                             ForEach(response.events) { event in
                                 let views = cells[CellKey(entryId: entryView.entry.id, eventId: event.id)] ?? []
-                                let headline = ActivityResults.cellHeadline(views.map { (Matchup($0.appearance), $0.results) })
+                                let headline = event.noncompetitive == true && !views.isEmpty
+                                    ? "Performed" : ActivityResults.cellHeadline(views.map { (Matchup($0.appearance), $0.results) })
                                 NavigationLink {
                                     CompetitionView(eventId: event.id, eventName: event.name)
                                 } label: {
@@ -313,7 +314,7 @@ struct SeasonView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.blue)
                 } else if appearanceCount == 0 && needsResults {
-                    Text("Add results")
+                    Text(event.noncompetitive == true ? "Add performance" : "Add results")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -379,7 +380,7 @@ struct SeasonView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if let roster = people.rosterText(entryView.personIds) {
+                if let roster = people.rosterText(entryView.personIds, roles: entryView.roles) {
                     Text("\(labels.roster): \(roster)")
                         .font(.caption)
                         .foregroundStyle(.secondary)

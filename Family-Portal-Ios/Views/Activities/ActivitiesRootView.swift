@@ -295,7 +295,8 @@ private struct SeasonCard: View {
         } label: {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(focus.label.uppercased())
+                    Text((focus == .needsResults && item.event.noncompetitive == true
+                          ? "No performances yet" : focus.label).uppercased())
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(focus == .needsResults ? Color.orange : Color.secondary)
                     Text(item.event.name)
@@ -308,7 +309,7 @@ private struct SeasonCard: View {
                 }
                 Spacer()
                 if editable && (focus == .needsResults || focus == .now) {
-                    Text("Add results")
+                    Text(item.event.noncompetitive == true ? "Add performance" : "Add results")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)

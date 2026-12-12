@@ -6,6 +6,7 @@ struct CompetitionShareSheet: View {
     let seasonName: String
     let routines: [CompetitionRoutine]
     let rosters: [Int: [Int]]
+    let roles: [Int: [Int: String]]
     let people: ActivityPeople
     let labels: ActivityLabels
     /// The phone is showing a copy that may be missing newer results.
@@ -25,6 +26,7 @@ struct CompetitionShareSheet: View {
         seasonName: String,
         routines: [CompetitionRoutine],
         rosters: [Int: [Int]],
+        roles: [Int: [Int: String]] = [:],
         people: ActivityPeople,
         labels: ActivityLabels,
         mayBeIncomplete: Bool,
@@ -35,6 +37,7 @@ struct CompetitionShareSheet: View {
         self.seasonName = seasonName
         self.routines = routines.filter { !$0.appearances.isEmpty }
         self.rosters = rosters
+        self.roles = roles
         self.people = people
         self.labels = labels
         self.mayBeIncomplete = mayBeIncomplete
@@ -54,6 +57,7 @@ struct CompetitionShareSheet: View {
             seasonName: seasonName,
             routines: routines,
             rosters: rosters,
+            roles: roles,
             people: people,
             options: options,
             media: media
@@ -103,7 +107,9 @@ struct CompetitionShareSheet: View {
 
                 Section {
                     Toggle(Copy.share.showNames, isOn: $options.showsNames)
-                    Toggle(Copy.share.resultsSoFar, isOn: $options.isSnapshot)
+                    if event.noncompetitive != true {
+                        Toggle(Copy.share.resultsSoFar, isOn: $options.isSnapshot)
+                    }
                 } header: {
                     Text(Copy.share.include)
                 } footer: {
@@ -139,7 +145,7 @@ struct CompetitionShareSheet: View {
             file = nil
             return
         }
-        let name = "\(share.eventName) results"
+        let name = event.noncompetitive == true ? share.eventName : "\(share.eventName) results"
         do {
             let recap = CompetitionRecapView(share: share)
             if ShareRendering.height(of: recap, width: ShareRendering.imageWidth) <= ShareRendering.maxImageHeight {
@@ -295,7 +301,7 @@ private struct RecapPerformance: View {
                 Text(heading.joined(separator: " · "))
                     .font(.subheadline.weight(.medium))
             }
-            if performance.results.isEmpty && performance.matchup == nil {
+            if !performance.noncompetitive && performance.results.isEmpty && performance.matchup == nil {
                 Text("No results recorded")
                     .font(.caption)
                     .foregroundStyle(.secondary)

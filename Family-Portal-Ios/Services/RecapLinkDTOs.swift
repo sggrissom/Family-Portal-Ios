@@ -38,6 +38,7 @@ nonisolated struct RecapInputDTO: Encodable, Sendable, Equatable {
     var mediaIds: [Int] = []
     /// The picture shown when the link is posted: one of the ticked photos or ready videos, or 0 for no image.
     var previewMediaId: Int = 0
+    var introduction: String?
 }
 
 nonisolated struct CreateRecapLinkRequestDTO: Encodable, Sendable {

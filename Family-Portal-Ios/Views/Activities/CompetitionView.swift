@@ -42,7 +42,8 @@ struct CompetitionView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var labels: ActivityLabels {
-        ActivityLabels.forKind(state.value?.season.kind ?? ActivityKind.generic)
+        let labels = ActivityLabels.forKind(state.value?.season.kind ?? ActivityKind.generic)
+        return state.value?.event.noncompetitive == true ? labels.forPerformanceEvent() : labels
     }
 
     private var canWrite: Bool { seasonState.value != nil }
@@ -166,8 +167,14 @@ struct CompetitionView: View {
                             (seasonState.value?.entries ?? []).map { ($0.entry.id, $0.personIds) },
                             uniquingKeysWith: { first, _ in first }
                         ),
+                        roles: Dictionary(
+                            (seasonState.value?.entries ?? []).compactMap { entry in
+                                entry.roles.map { (entry.entry.id, $0) }
+                            },
+                            uniquingKeysWith: { first, _ in first }
+                        ),
                         people: ActivityPeople(people),
-                        labels: ActivityLabels.forKind(response.season.kind),
+                        labels: labels,
                         mayBeIncomplete: state.isShowingCached && !savesLocally,
                         recapLink: editable ? recapLinkContext(response) : nil,
                         media: CompetitionShare.MediaSource(response)
@@ -222,6 +229,7 @@ struct CompetitionView: View {
             entries: seasonState.value?.entries ?? [],
             activityId: seasonState.value?.activity.id,
             activityKind: state.value?.season.kind ?? ActivityKind.generic,
+            noncompetitive: state.value?.event.noncompetitive == true,
             labels: labels,
             local: local,
             onChange: { change in
@@ -300,7 +308,9 @@ struct CompetitionView: View {
     @ViewBuilder
     private func content(_ response: GetEventDetailResponseDTO) -> some View {
         // The season summary carries the activity's kind; without it the screen renders "Event", the one word the label map exists to avoid.
-        let labels = ActivityLabels.forKind(response.season.kind)
+        let baseLabels = ActivityLabels.forKind(response.season.kind)
+        let noncompetitive = response.event.noncompetitive == true
+        let labels = noncompetitive ? baseLabels.forPerformanceEvent() : baseLabels
         let people = ActivityPeople(self.people)
         let rows = localRows(response)
         let appearances = rows?.map(\.detail) ?? response.appearances
@@ -317,7 +327,7 @@ struct CompetitionView: View {
             }
 
             ForEach(cards(appearances)) { card in
-                routineCard(card, labels: labels, people: people, localById: localById)
+                routineCard(card, labels: labels, noncompetitive: noncompetitive, people: people, localById: localById)
             }
 
             if appearances.isEmpty && (!editable || cards(appearances).isEmpty) {
@@ -335,7 +345,10 @@ struct CompetitionView: View {
     }
 
     @ViewBuilder
-    private func routineCard(_ card: CompetitionRoutine, labels: ActivityLabels, people: ActivityPeople, localById: [Int: LocalPerformanceRow]) -> some View {
+    private func routineCard(
+        _ card: CompetitionRoutine, labels: ActivityLabels, noncompetitive: Bool,
+        people: ActivityPeople, localById: [Int: LocalPerformanceRow]
+    ) -> some View {
         if card.appearances.isEmpty {
             if editable {
                 Button {
@@ -350,7 +363,7 @@ struct CompetitionView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Label("Record results", systemImage: "plus.circle")
+                        Label(noncompetitive ? "Add performance" : "Record results", systemImage: "plus.circle")
                             .font(.subheadline.weight(.semibold))
                     }
                     .padding()
@@ -433,7 +446,7 @@ struct CompetitionView: View {
                             .padding(.top, 2)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(detail.results.isEmpty ? "Record results for \(detail.entry.name)" : "Edit results for \(detail.entry.name)")
+                    .accessibilityLabel("Edit \(labels.appearance.lowercased()) for \(detail.entry.name)")
                 }
             }
 

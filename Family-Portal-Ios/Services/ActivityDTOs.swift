@@ -35,6 +35,7 @@ nonisolated struct ActivityEventDTO: Decodable, Sendable, Identifiable {
     let endDate: Date
     let notes: String
     let createdAt: Date
+    var noncompetitive: Bool?
 }
 
 nonisolated struct ActivityEntryDTO: Decodable, Sendable, Identifiable {
@@ -100,6 +101,7 @@ nonisolated struct EntryViewDTO: Decodable, Sendable, Identifiable {
     @OrZero var personIds: [Int]
 
     var id: Int { entry.id }
+    var roles: [Int: String]?
 }
 
 /// What an attached id is, so a client can tell photos from videos and see which are ready without loading each: `mediaKind` 0 photo, 1 video; `status` 0 ready, 1 processing, 2 failed.
@@ -151,6 +153,7 @@ nonisolated struct EventSummaryDTO: Decodable, Sendable, Identifiable {
     let location: String
     let startDate: Date
     let endDate: Date
+    var noncompetitive: Bool?
 }
 
 // MARK: - Requests
@@ -353,6 +356,7 @@ nonisolated struct CreateActivityEventRequestDTO: Encodable, Sendable {
     let startDate: String?
     let endDate: String?
     let notes: String
+    var noncompetitive: Bool?
 }
 
 nonisolated struct UpdateActivityEventRequestDTO: Encodable, Sendable {
@@ -363,10 +367,17 @@ nonisolated struct UpdateActivityEventRequestDTO: Encodable, Sendable {
     let startDate: String?
     let endDate: String?
     let notes: String
+    var noncompetitive: Bool?
 }
 
 nonisolated struct ActivityEventResponseDTO: Decodable, Sendable {
     let event: ActivityEventDTO
+}
+
+nonisolated struct ProductionRunInputDTO: Encodable, Sendable {
+    let startDate: String?
+    let endDate: String?
+    let location: String
 }
 
 nonisolated struct CreateActivityEntryRequestDTO: Encodable, Sendable {
@@ -379,6 +390,8 @@ nonisolated struct CreateActivityEntryRequestDTO: Encodable, Sendable {
     let notes: String
     /// Absent leaves the roster empty; `nil` and `[]` mean the same thing here.
     let personIds: [Int]?
+    let roles: [Int: String]?
+    let productionRun: ProductionRunInputDTO?
 }
 
 nonisolated struct UpdateActivityEntryRequestDTO: Encodable, Sendable {
@@ -389,6 +402,8 @@ nonisolated struct UpdateActivityEntryRequestDTO: Encodable, Sendable {
     let division: String
     let level: String
     let notes: String
+    let personIds: [Int]?
+    let roles: [Int: String]?
 }
 
 nonisolated struct SetEntryRosterRequestDTO: Encodable, Sendable {
@@ -421,7 +436,8 @@ nonisolated extension EventSummaryDTO {
             host: event.host,
             location: event.location,
             startDate: event.startDate,
-            endDate: event.endDate
+            endDate: event.endDate,
+            noncompetitive: event.noncompetitive
         )
     }
 }
