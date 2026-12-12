@@ -32,6 +32,11 @@ struct DeepLinkTests {
         ("/person-activities/7", DeepLink.person(remoteId: 7, tab: .activities)),
         // A record's own page, which the widgets open.
         ("/view-photo/123", DeepLink.photo(remoteId: 123)),
+        // A clip link opens its video with the clip selected; a clip id that isn't one is ignored.
+        ("/view-photo/123?clip=6", DeepLink.photo(remoteId: 123, clipId: 6)),
+        ("/view-photo/123?t=4&clip=6", DeepLink.photo(remoteId: 123, clipId: 6)),
+        ("/view-photo/123?clip=abc", DeepLink.photo(remoteId: 123)),
+        ("/view-photo/123?clip=0", DeepLink.photo(remoteId: 123)),
         ("/milestone/45", DeepLink.milestone(remoteId: 45)),
         ("/view-growth/88", DeepLink.measurement(remoteIds: [88])),
         ("/view-growth/88,89", DeepLink.measurement(remoteIds: [88, 89])),

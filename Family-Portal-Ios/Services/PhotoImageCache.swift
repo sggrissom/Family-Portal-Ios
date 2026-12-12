@@ -74,6 +74,15 @@ final class PhotoImageCache {
         await image(key: Self.frameKey(remoteId, frameMs), path: "api/photo/\(remoteId)/frame/\(frameMs)")
     }
 
+    /// An image at a server-given link relative to the API origin, such as a clip's `thumbUrl`. The link changes with the picture, so it is its own key.
+    func cachedImage(link: String) -> UIImage? {
+        decoded.object(forKey: link as NSString)
+    }
+
+    func image(link: String) async -> Outcome {
+        await image(key: link, path: String(link.drop { $0 == "/" }))
+    }
+
     private func image(key: String, path: String) async -> Outcome {
         if let cached = decoded.object(forKey: key as NSString) {
             return .image(cached)

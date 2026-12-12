@@ -535,6 +535,22 @@ nonisolated enum Copy {
         static let captionsOff = "Hide captions"
     }
 
+    /// Clip wording shared with the web's `video-clips.tsx` and `VideoPlayer`.
+    enum clips {
+        static let heading = "Clips"
+        static let watchFullVideo = "Watch full video"
+        static let play = "Play"
+        static let pause = "Pause"
+        static let position = "Clip position"
+        static let copyLink = "Copy link"
+        static let linkCopied = "Link copied"
+        static let notFound = "Clip Not Found"
+        static let notFoundBody = "Clip not found or access denied"
+        static func addedBy(_ name: String) -> String { "Added by \(name)" }
+        static func copyLinkTo(_ label: String) -> String { "Copy link to \(label)" }
+        static func time(_ at: String, of length: String) -> String { "\(at) / \(length)" }
+    }
+
     /// Similar-photo groups and place filters on `family-photos.tsx`.
     enum photoBrowse {
         static let similarHeading = "Similar photos"
