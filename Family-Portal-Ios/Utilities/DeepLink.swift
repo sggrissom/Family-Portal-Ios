@@ -18,8 +18,8 @@ nonisolated enum DeepLink: Equatable, Sendable {
     case sameAge(ageMonths: Int?, from: Int, view: SameAgeMode = .portraits)
     /// `/profile/<serverId>?tab=` — the id the server knows them by, not the local `UUID`; resolving one to the other is the router's job and can fail. `tab` nil is the person's Story.
     case person(remoteId: Int, tab: PersonTab? = nil)
-    /// `/view-photo/<serverId>` — the photo page. One this device does not hold yet opens from the server.
-    case photo(remoteId: Int)
+    /// `/view-photo/<serverId>?clip=<clipId>` — the photo page. One this device does not hold yet opens from the server. `clipId` opens a video with that clip selected.
+    case photo(remoteId: Int, clipId: Int? = nil)
     /// `/milestone/<serverId>` — the milestone page. Waits, as a person does, for a sync to bring a milestone this device has not seen.
     case milestone(remoteId: Int)
     /// `/view-growth/<serverId>[,<serverId>]` — one measurement, or a checkup's values together. Waits for a sync like a milestone.
@@ -46,7 +46,7 @@ nonisolated enum DeepLink: Equatable, Sendable {
     /// A new quote, for the person with this server id when there is one.
     case addQuote(personRemoteId: Int?)
 
-    /// Parses a site-relative path. The fragment is ignored, and the query only where a destination reads one (`/profile`'s `tab`, `/same-age`'s `age`, `from` and `view`).
+    /// Parses a site-relative path. The fragment is ignored, and the query only where a destination reads one (`/profile`'s `tab`, `/same-age`'s `age`, `from` and `view`, `/view-photo`'s `clip`).
     static func parse(path rawPath: String) -> DeepLink? {
         let withoutFragment = rawPath.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
         let halves = withoutFragment.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
@@ -84,7 +84,7 @@ nonisolated enum DeepLink: Equatable, Sendable {
         case "person-activities" where segments.count == 2:
             return Int(segments[1]).map { DeepLink.person(remoteId: $0, tab: .activities) }
         case "view-photo" where segments.count == 2:
-            return Int(segments[1]).map { DeepLink.photo(remoteId: $0) }
+            return Int(segments[1]).map { DeepLink.photo(remoteId: $0, clipId: queryValue("clip", in: query).flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }) }
         case "milestone" where segments.count == 2:
             return Int(segments[1]).map { DeepLink.milestone(remoteId: $0) }
         case "view-growth" where segments.count == 2:
@@ -135,6 +135,12 @@ nonisolated enum DeepLink: Equatable, Sendable {
             return nil
         }
         return parse(path: destination)
+    }
+
+    /// The link that opens a video with one clip selected, as the web's Copy link makes it.
+    static func clipURL(videoId: Int, clipId: Int) -> URL? {
+        URL(string: AppConstants.defaultServerURL)
+            .flatMap { URL(string: "/view-photo/\(videoId)?clip=\(clipId)", relativeTo: $0)?.absoluteURL }
     }
 
     /// The host whose links this app answers for, derived from the configured server so the two cannot disagree.

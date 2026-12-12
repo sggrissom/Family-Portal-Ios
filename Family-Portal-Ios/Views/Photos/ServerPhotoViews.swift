@@ -143,23 +143,25 @@ struct SimilarPhotosView: View {
 struct RemotePhotoDetailView: View {
     let remoteId: Int
     var startMs: Int = 0
+    var clipId: Int? = nil
 
     @Query private var matches: [Photo]
 
-    init(remoteId: Int, startMs: Int = 0) {
+    init(remoteId: Int, startMs: Int = 0, clipId: Int? = nil) {
         self.remoteId = remoteId
         self.startMs = startMs
+        self.clipId = clipId
         let key = String(remoteId)
         _matches = Query(filter: #Predicate<Photo> { photo in photo.remoteId == key })
     }
 
     var body: some View {
         if let local = matches.first {
-            PhotoDetailView(photoId: local.id, startMs: startMs)
+            PhotoDetailView(photoId: local.id, startMs: startMs, clipId: clipId)
         } else {
             ScrollView {
                 VStack(spacing: 16) {
-                    RemoteMediaView(remoteId: remoteId, local: nil, startMs: startMs) {
+                    RemoteMediaView(remoteId: remoteId, local: nil, startMs: startMs, clipId: clipId) {
                         ZoomableView {
                             RemotePhotoView(remoteId: remoteId, size: .xlarge, contentMode: .fit)
                                 .scaledToFit()

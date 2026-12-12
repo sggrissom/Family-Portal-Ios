@@ -50,8 +50,8 @@ enum AppRoute: Hashable {
     case photoSet(ids: [UUID], title: String)
     /// A group of similar shots, by server id, cover first.
     case similarPhotos(ids: [Int])
-    /// A photo the server returned that this device doesn't hold yet. `startMs` is where a video starts, as on `PhotoRoute`.
-    case remotePhoto(id: Int, startMs: Int = 0)
+    /// A photo the server returned that this device doesn't hold yet. `startMs` and `clipId` are as on `PhotoRoute`.
+    case remotePhoto(id: Int, startMs: Int = 0, clipId: Int? = nil)
     /// One milestone by local id, as its own page — where a link to it lands.
     case milestone(UUID)
     /// Measurements by local id, as their own page — where a link to them lands.
@@ -215,7 +215,7 @@ extension View {
             AppRouteDestination(route: route)
         }
         .navigationDestination(for: PhotoRoute.self) { route in
-            PhotoDetailView(photoId: route.id, openedFrom: route.openedFrom, startMs: route.startMs)
+            PhotoDetailView(photoId: route.id, openedFrom: route.openedFrom, startMs: route.startMs, clipId: route.clipId)
         }
     }
 }
@@ -253,8 +253,8 @@ private struct AppRouteDestination: View {
             PhotoSetView(ids: ids, title: title)
         case .similarPhotos(let ids):
             SimilarPhotosView(remoteIds: ids)
-        case .remotePhoto(let id, let startMs):
-            RemotePhotoDetailView(remoteId: id, startMs: startMs)
+        case .remotePhoto(let id, let startMs, let clipId):
+            RemotePhotoDetailView(remoteId: id, startMs: startMs, clipId: clipId)
         case .event(let id, let name):
             CompetitionView(eventId: id, eventName: name)
         case .milestone(let id):

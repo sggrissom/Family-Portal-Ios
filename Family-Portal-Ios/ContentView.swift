@@ -125,14 +125,14 @@ struct ContentView: View {
             guard let person = people.first(where: { $0.serverId == remoteId }) else { return }
             _ = deepLinkRouter.claim { $0 == link }
             navigator.show([.person(person.id, tab: tab ?? .story)], on: .home)
-        case .photo(let remoteId):
+        case .photo(let remoteId, let clipId):
             _ = deepLinkRouter.claim { $0 == link }
             // A photo can always be shown: from the store when it is here, from the server when it is not yet.
             if let photo = fetchPhoto(remoteId: remoteId) {
                 navigator.show([.photos], on: .explore)
-                navigator.push(PhotoRoute(id: photo.id))
+                navigator.push(PhotoRoute(id: photo.id, clipId: clipId))
             } else {
-                navigator.show([.photos, .remotePhoto(id: remoteId)], on: .explore)
+                navigator.show([.photos, .remotePhoto(id: remoteId, clipId: clipId)], on: .explore)
             }
         case .milestone(let remoteId):
             guard let milestone = fetchMilestone(remoteId: remoteId) else { return }

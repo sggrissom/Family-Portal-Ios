@@ -12,10 +12,12 @@ struct PhotoDetailView: View {
     private var photo: Photo? { photos.first }
     private let openedFrom: UUID?
     private let startMs: Int
+    private let clipId: Int?
 
-    init(photoId: UUID, openedFrom: UUID? = nil, startMs: Int = 0) {
+    init(photoId: UUID, openedFrom: UUID? = nil, startMs: Int = 0, clipId: Int? = nil) {
         self.openedFrom = openedFrom
         self.startMs = startMs
+        self.clipId = clipId
         _photos = Query(filter: #Predicate<Photo> { photo in
             photo.id == photoId
         })
@@ -23,7 +25,7 @@ struct PhotoDetailView: View {
 
     var body: some View {
         if let photo {
-            PhotoDetailContent(photo: photo, openedFrom: openedFrom, startMs: startMs, showDeleteConfirmation: $showDeleteConfirmation)
+            PhotoDetailContent(photo: photo, openedFrom: openedFrom, startMs: startMs, clipId: clipId, showDeleteConfirmation: $showDeleteConfirmation)
                 .navigationBarTitleDisplayMode(.inline)
                 .advertisesRecord(path: photo.serverId.map { "/view-photo/\($0)" }, title: photo.title.isEmpty ? Copy.nav.photos : photo.title)
                 .addsFor(photo.taggedPeople.count == 1 ? photo.taggedPeople.first?.id : nil)
@@ -56,6 +58,7 @@ private struct PhotoDetailContent: View {
     @Bindable var photo: Photo
     let openedFrom: UUID?
     let startMs: Int
+    let clipId: Int?
     @Binding var showDeleteConfirmation: Bool
 
     /// Values last handed to the sync queue, so leaving an untouched field doesn't enqueue a redundant update.
@@ -73,7 +76,7 @@ private struct PhotoDetailContent: View {
         ScrollView {
             VStack(spacing: 20) {
                 if photo.isVideo, let remoteId = photo.serverId {
-                    VideoPlayerSection(photo: photo, remoteId: remoteId, startMs: startMs)
+                    VideoPlayerSection(photo: photo, remoteId: remoteId, startMs: startMs, clipId: clipId)
                 } else if let imageData = photo.imageData, let uiImage = UIImage(data: imageData) {
                     ZoomableView {
                         Image(uiImage: uiImage)

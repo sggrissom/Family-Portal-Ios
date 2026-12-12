@@ -215,6 +215,11 @@ struct RPCMethodTests {
         #expect(RPCMethod.getVideoTranscript.rawValue == "GetVideoTranscript")
     }
 
+    @Test("Video clip proc names match the backend")
+    func videoClipProcNames() {
+        #expect(RPCMethod.listVideoClips.rawValue == "ListVideoClips")
+    }
+
     @Test("Every proc name is distinct and non-empty")
     func procNamesAreDistinct() {
         let names = RPCMethod.allCases.map(\.rawValue)

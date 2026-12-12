@@ -233,4 +233,9 @@ nonisolated enum RPCMethod: String, Sendable, CaseIterable {
     case getVideoPlayback = "GetVideoPlayback"
     /// Read only: fixing or removing a transcript stays on the web.
     case getVideoTranscript = "GetVideoTranscript"
+
+    // MARK: - Video clips (backend/video_clips.go)
+    // Online only and never queued.
+
+    case listVideoClips = "ListVideoClips"
 }

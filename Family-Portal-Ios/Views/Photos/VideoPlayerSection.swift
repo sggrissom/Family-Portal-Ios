@@ -35,6 +35,11 @@ final class VideoPlayerModel {
     private(set) var position: Double = 0
     /// Off until asked for, as on the web.
     var showsCaptions = false
+    /// The stretch playback is held to, or nil for the whole video.
+    private(set) var clip: ClipBounds?
+    /// At the clip's end, start it over instead of stopping.
+    var loop = false
+    private(set) var isPlaying = false
 
     /// The line to draw over the video, when captions are on and someone is speaking.
     var caption: String? {
@@ -52,6 +57,9 @@ final class VideoPlayerModel {
     private var statusTask: Task<Void, Never>?
     private var timeObserver: Any?
     private var failureObserver: NSObjectProtocol?
+    private var endObserver: NSObjectProtocol?
+    /// Clip seeks in flight: until they land, the clock still reports the old time.
+    private var clipSeeks = 0
 
     /// How long to wait between asks while the server is still preparing the video.
     private static let processingPollInterval: Duration = .seconds(5)
@@ -98,12 +106,95 @@ final class VideoPlayerModel {
         player?.pause()
     }
 
-    /// From a transcript line: there, and playing.
+    /// From a transcript line: there, and playing. Inside a clip, a line outside it plays from the clip's start.
     func seek(to seconds: Double) {
         guard let player else { return }
-        position = seconds
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        if let clip {
+            seek(ms: ClipTimes.playFrom(clip, videoMs: seconds * 1000))
+        } else {
+            position = seconds
+            player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        }
         player.play()
+    }
+
+    /// Holds playback to `new`, from its start, playing if `play`. Nil lets the whole video play on from where it is.
+    func setClip(_ new: ClipBounds?, play: Bool) {
+        let changed = new != clip
+        clip = new
+        player?.currentItem?.forwardPlaybackEndTime = new.map { Self.time(ms: $0.endMs) } ?? .invalid
+        guard changed || play, let new else { return }
+        if let player, player.currentItem?.status == .readyToPlay {
+            seek(ms: new.startMs)
+            if play {
+                player.play()
+                isPlaying = true
+            }
+        } else {
+            position = Double(new.startMs) / 1000
+            resume = (position, play)
+        }
+    }
+
+    /// The clip controls' play button: at the clip's end it starts over.
+    func togglePlay() {
+        guard let player else { return }
+        if player.timeControlStatus != .paused {
+            player.pause()
+            isPlaying = false
+            return
+        }
+        if let clip, ClipTimes.playFrom(clip, videoMs: position * 1000) == clip.startMs {
+            seek(ms: clip.startMs)
+        }
+        player.play()
+        isPlaying = true
+    }
+
+    /// The clip scrubber, in clip time.
+    func scrub(toClipMs clipMs: Double) {
+        guard let clip else { return }
+        seek(ms: Int(ClipTimes.toVideoMs(clip, clipMs: clipMs).rounded()))
+    }
+
+    private func seek(ms: Int) {
+        guard let player else { return }
+        position = Double(ms) / 1000
+        clipSeeks += 1
+        player.seek(to: Self.time(ms: ms), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.clipSeeks = max(0, self.clipSeeks - 1)
+            }
+        }
+    }
+
+    private static func time(ms: Int) -> CMTime {
+        CMTime(value: CMTimeValue(ms), timescale: 1000)
+    }
+
+    private func holdInsideClip() {
+        guard let clip, let player else { return }
+        switch ClipTimes.hold(clip, videoMs: position * 1000, loop: loop, playing: isPlaying) {
+        case .stay:
+            break
+        case .seek(let ms):
+            seek(ms: ms)
+        case .stop:
+            player.pause()
+            isPlaying = false
+        }
+    }
+
+    private func reachedEnd() {
+        guard let clip, let player else { return }
+        if loop {
+            seek(ms: clip.startMs)
+            player.play()
+        } else {
+            position = Double(clip.endMs) / 1000
+            isPlaying = false
+        }
     }
 
     /// Like the links, asked on each visit and never stored. A failure only means no transcript.
@@ -160,18 +251,23 @@ final class VideoPlayerModel {
         // No cookies: the app keeps its own session cookies in the shared jar AVFoundation reads by default, and a minted link must go out without them.
         let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPCookiesKey: [HTTPCookie]()])
         let item = AVPlayerItem(asset: asset)
+        if let clip {
+            item.forwardPlaybackEndTime = Self.time(ms: clip.endMs)
+        }
         observe(item)
 
         if let player {
             player.replaceCurrentItem(with: item)
         } else {
             let player = AVPlayer(playerItem: item)
-            timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
+            timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self] time in
                 let seconds = time.seconds
                 MainActor.assumeIsolated {
-                    guard let self, let player = self.player, player.currentItem?.status == .readyToPlay else { return }
+                    guard let self, let player = self.player, player.currentItem?.status == .readyToPlay, self.clipSeeks == 0 else { return }
                     self.position = seconds
                     self.wasPlaying = player.timeControlStatus != .paused
+                    self.isPlaying = self.wasPlaying
+                    self.holdInsideClip()
                 }
             }
             self.player = player
@@ -192,6 +288,18 @@ final class VideoPlayerModel {
         }
         if let failureObserver {
             NotificationCenter.default.removeObserver(failureObserver)
+        }
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+        }
+        endObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.reachedEnd()
+            }
         }
         failureObserver = NotificationCenter.default.addObserver(
             forName: AVPlayerItem.failedToPlayToEndTimeNotification,
@@ -214,10 +322,15 @@ final class VideoPlayerModel {
             }
             if let resume {
                 self.resume = nil
-                if resume.seconds > 0 {
+                if let clip {
+                    seek(ms: ClipTimes.playFrom(clip, videoMs: resume.seconds * 1000))
+                } else if resume.seconds > 0 {
                     player?.seek(to: CMTime(seconds: resume.seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
                 }
-                if resume.playing { player?.play() }
+                if resume.playing {
+                    player?.play()
+                    isPlaying = true
+                }
             }
         case .failed:
             Task { await failed(isNetworkError: isNetworkError) }
@@ -256,41 +369,89 @@ struct VideoPlayerSection: View {
 
     @Environment(NetworkMonitor.self) private var network
     @State private var model: VideoPlayerModel
+    @State private var clips: VideoClipsModel
 
-    init(photo: Photo?, remoteId: Int, startMs: Int = 0) {
+    /// `clipId` opens the video with that clip selected, from a `?clip=` link.
+    init(photo: Photo?, remoteId: Int, startMs: Int = 0, clipId: Int? = nil) {
         self.photo = photo
         _model = State(initialValue: VideoPlayerModel(photoId: remoteId, startMs: startMs))
+        _clips = State(initialValue: VideoClipsModel(videoId: remoteId, linkedId: clipId))
     }
 
     var body: some View {
         VStack(spacing: 12) {
-            if let player = model.player, model.phase == .ready || model.phase == .stopped {
-                VideoPlayerController(player: player, caption: model.caption)
-                    .aspectRatio(model.aspectRatio ?? 16 / 9, contentMode: .fit)
-                    .frame(maxHeight: 560)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            if clips.linkMissing {
+                ContentUnavailableView(Copy.clips.notFound, systemImage: "film", description: Text(Copy.clips.notFoundBody))
+            } else if clips.awaitingLink, clips.phase == .failed {
+                VStack(spacing: 8) {
+                    message(Copy.video.unavailableTitle, Copy.video.unavailableBody, systemImage: "exclamationmark.icloud")
+                    Button {
+                        Task { await loadVideo() }
+                    } label: {
+                        Label(Copy.video.tryAgain, systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!network.isConnected)
+                }
             } else {
-                poster
-            }
-            note
-            if let transcript = model.transcript, model.player != nil {
-                if transcript.status == GetVideoTranscriptResponseDTO.Status.done, !transcript.segments.isEmpty {
-                    captionsToggle
-                }
-                VideoTranscriptView(transcript: transcript, position: model.position) { seconds in
-                    model.seek(to: seconds)
-                }
+                playerAndClips
             }
         }
         .padding(.horizontal)
         .task(id: network.isConnected) {
-            await model.load(isConnected: network.isConnected)
+            await loadVideo()
+        }
+        .task(id: network.isConnected) {
+            guard network.isConnected, !clips.awaitingLink else { return }
+            await clips.load()
         }
         .onChange(of: model.playback?.status) { _, status in
             // The mirror would catch up on its next pull; the badge and widgets needn't wait for it.
             if let status, let photo, status != photo.status { photo.status = status }
         }
         .onDisappear { model.stop() }
+    }
+
+    /// A clip link must resolve before the source player loads. Transient failures
+    /// leave the link pending so retry cannot silently switch to the full video.
+    private func loadVideo() async {
+        if network.isConnected, clips.awaitingLink {
+            await clips.load()
+            guard !clips.linkMissing, !clips.awaitingLink else { return }
+            model.setClip(clips.selected?.bounds, play: false)
+        }
+        guard !clips.linkMissing else { return }
+        await model.load(isConnected: network.isConnected)
+    }
+
+    @ViewBuilder
+    private var playerAndClips: some View {
+        if let player = model.player, model.phase == .ready || model.phase == .stopped {
+            VideoPlayerController(player: player, caption: model.caption, showsControls: model.clip == nil)
+                .aspectRatio(model.aspectRatio ?? 16 / 9, contentMode: .fit)
+                .frame(maxHeight: 560)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            if let clip = model.clip {
+                ClipControls(model: model, clip: clip)
+            }
+        } else {
+            poster
+        }
+        note
+        if model.player != nil, !clips.clips.isEmpty {
+            VideoClipList(clips: clips) { id in
+                clips.select(id)
+                model.setClip(clips.selected?.bounds, play: id != nil)
+            }
+        }
+        if let transcript = model.transcript, model.player != nil {
+            if transcript.status == GetVideoTranscriptResponseDTO.Status.done, !transcript.segments.isEmpty {
+                captionsToggle
+            }
+            VideoTranscriptView(transcript: transcript, position: model.position) { seconds in
+                model.seek(to: seconds)
+            }
+        }
     }
 
     private var poster: some View {
@@ -376,12 +537,15 @@ struct VideoPlayerSection: View {
 private struct VideoPlayerController: UIViewControllerRepresentable {
     let player: AVPlayer
     let caption: String?
+    /// Off while a clip plays: the system scrubber spans the whole video, so `ClipControls` stands in.
+    let showsControls: Bool
 
     func makeCoordinator() -> CaptionOverlay { CaptionOverlay() }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
         controller.player = player
+        controller.showsPlaybackControls = showsControls
         if let overlay = controller.contentOverlayView {
             context.coordinator.install(in: overlay)
         }
@@ -392,7 +556,50 @@ private struct VideoPlayerController: UIViewControllerRepresentable {
         if controller.player !== player {
             controller.player = player
         }
+        if controller.showsPlaybackControls != showsControls {
+            controller.showsPlaybackControls = showsControls
+        }
         context.coordinator.show(caption)
+    }
+}
+
+/// Play and pause, and a scrubber in clip time: the web's clip controls.
+private struct ClipControls: View {
+    let model: VideoPlayerModel
+    let clip: ClipBounds
+
+    var body: some View {
+        let lengthMs = Double(ClipTimes.length(clip))
+        let atMs = ClipTimes.toClipMs(clip, videoMs: model.position * 1000)
+        let time = Copy.clips.time(
+            VideoDuration.format(milliseconds: Int(atMs.rounded())),
+            of: VideoDuration.format(milliseconds: Int(lengthMs))
+        )
+        HStack(spacing: 12) {
+            Button {
+                model.togglePlay()
+            } label: {
+                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel(model.isPlaying ? Copy.clips.pause : Copy.clips.play)
+
+            Slider(
+                value: Binding(
+                    get: { atMs / 1000 },
+                    set: { model.scrub(toClipMs: $0 * 1000) }
+                ),
+                in: 0...max(lengthMs / 1000, 0.1)
+            )
+            .accessibilityLabel(Copy.clips.position)
+            .accessibilityValue(time)
+
+            Text(time)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        }
     }
 }
 
