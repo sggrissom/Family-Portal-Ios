@@ -15,6 +15,7 @@ final class VideoClipsModel {
 
     private(set) var phase: Phase = .idle
     private(set) var clips: [VideoClipDTO] = []
+    private(set) var playRequest = 0
     private(set) var selectedId: Int?
     /// The clip whose link was copied last, for the checkmark.
     private(set) var copiedId: Int?
@@ -52,9 +53,9 @@ final class VideoClipsModel {
         } catch {
             AppLog.ui.error("Couldn't load the clips of video \(self.videoId): \(String(describing: error), privacy: .public)")
             phase = .failed
-            if !linkResolved {
+            if !linkResolved, VideoUploadService.refusalSentence(error) == VideoClipRefusal.notFound {
                 linkResolved = true
-                linkMissing = VideoUploadService.refusalSentence(error) == VideoClipRefusal.notFound
+                linkMissing = true
             }
         }
     }
@@ -79,6 +80,7 @@ final class VideoClipsModel {
     /// Selects a clip, or the full video with nil.
     func select(_ id: Int?) {
         selectedId = id
+        if id != nil { playRequest += 1 }
     }
 
     func copyLink(_ clip: VideoClipDTO) {

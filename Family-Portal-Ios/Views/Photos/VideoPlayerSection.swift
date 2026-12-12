@@ -123,7 +123,7 @@ final class VideoPlayerModel {
         let changed = new != clip
         clip = new
         player?.currentItem?.forwardPlaybackEndTime = new.map { Self.time(ms: $0.endMs) } ?? .invalid
-        guard changed, let new else { return }
+        guard changed || play, let new else { return }
         if let player, player.currentItem?.status == .readyToPlay {
             seek(ms: new.startMs)
             if play {

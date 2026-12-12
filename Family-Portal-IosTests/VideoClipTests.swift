@@ -174,7 +174,32 @@ struct VideoClipTests {
         await dropped.load()
         #expect(dropped.phase == .failed)
         #expect(!dropped.linkMissing)
-        #expect(!dropped.awaitingLink)
+        #expect(dropped.awaitingLink)
+    }
+
+    @Test("A linked clip survives a transient list failure and retry")
+    func linkedRetry() async throws {
+        let server = FakeHTTPServer()
+        server.routeSequence("rpc/ListVideoClips", [
+            .offline(), .json(["clips": [Self.clip(id: 6, startMs: 2000, endMs: 4000)]])
+        ])
+        let model = VideoClipsModel(videoId: 42, linkedId: 6, apiClient: server.apiClient())
+        await model.load()
+        #expect(model.awaitingLink)
+        await model.load()
+        #expect(model.selected?.id == 6)
+        #expect(!model.awaitingLink)
+    }
+
+    @Test("Every tap on the selected clip requests playback again")
+    func repeatedSelection() throws {
+        let model = VideoClipsModel(videoId: 42)
+        model.apply(try Self.clips([Self.clip(id: 5, startMs: 0, endMs: 1000)]))
+        model.select(5)
+        let first = model.playRequest
+        model.select(5)
+        #expect(model.playRequest == first + 1)
+        #expect(model.selected?.id == 5)
     }
 
     @Test("A clip link opens the video with the clip selected")
