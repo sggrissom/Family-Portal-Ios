@@ -28,6 +28,9 @@ nonisolated struct VideoClipDTO: Decodable, Sendable, Equatable, Identifiable {
     /// The poster frame, relative to the API origin; empty until the server has made it. Changes with the poster, so it caches.
     @OrZero var thumbUrl: String
 
+    /// The video came out shorter after processing again and left this clip under half a second: list it, don't play it.
+    @OrZero var unplayable: Bool
+
     var bounds: ClipBounds { ClipBounds(startMs: startMs, endMs: endMs) }
     var label: String { ClipTimes.label(title: title, bounds: bounds) }
 }
