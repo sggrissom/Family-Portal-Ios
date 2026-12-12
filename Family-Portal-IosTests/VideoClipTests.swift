@@ -220,4 +220,131 @@ struct VideoClipTests {
         #expect(url.absoluteString == AppConstants.defaultServerURL + "/view-photo/42?clip=6")
         #expect(DeepLink.parse(url: url) == .photo(remoteId: 42, clipId: 6))
     }
+    @Test("Editor seeds cover short videos, both ends, and the last ten seconds")
+    func editorSeeds() {
+        #expect(ClipTimes.seed(playheadMs: 0, durationMs: 499) == nil)
+        #expect(ClipTimes.seed(playheadMs: 0, durationMs: 3000) == ClipBounds(startMs: 0, endMs: 3000))
+        #expect(ClipTimes.seed(playheadMs: 20_000, durationMs: 20_000) == ClipBounds(startMs: 10_000, endMs: 20_000))
+        #expect(ClipTimes.lastSeconds(playheadMs: 0) == nil)
+        #expect(ClipTimes.lastSeconds(playheadMs: 3000) == ClipBounds(startMs: 0, endMs: 3000))
+        #expect(ClipTimes.lastSeconds(playheadMs: 12_000) == ClipBounds(startMs: 2000, endMs: 12_000))
+    }
+
+    @Test("Nudges respect the minimum and poster follows excluded boundaries")
+    func editorBounds() {
+        let bounds = ClipBounds(startMs: 1000, endMs: 1500)
+        #expect(ClipTimes.nudge(bounds, edge: .start, direction: 1, durationMs: 3000) == bounds)
+        #expect(ClipTimes.nudge(bounds, edge: .end, direction: -1, durationMs: 3000) == bounds)
+        #expect(ClipTimes.nudge(bounds, edge: .end, direction: 1, durationMs: 1500) == bounds)
+        #expect(ClipTimes.keepPosterInside(bounds, posterMs: 1500) == 1250)
+        #expect(ClipTimes.choosePoster(bounds, videoMs: 2000) == 1499)
+        let model = VideoClipsModel(videoId: 42)
+        model.startDraft(ClipBounds(startMs: 0, endMs: 4000))
+        model.movePoster(videoMs: 500)
+        model.setEdge(.start, videoMs: 1000, durationMs: 4000)
+        #expect(model.draft?.posterMs == 2500)
+    }
+
+    @Test("Create and update send exact fields and select the saved clip")
+    func savesDrafts() async throws {
+        let server = FakeHTTPServer()
+        server.route("rpc/CreateVideoClip", respond: .json(["clip": Self.clip(id: 5, startMs: 2000, endMs: 4000, title: "Pick")]))
+        server.route("rpc/UpdateVideoClip", respond: .json(["clip": Self.clip(id: 5, startMs: 2100, endMs: 4000, title: "Edited")]))
+        let model = VideoClipsModel(videoId: 42, apiClient: server.apiClient())
+        model.startDraft(ClipBounds(startMs: 2000, endMs: 4000))
+        model.setTitle("Pick")
+        model.movePoster(videoMs: 2500)
+        #expect(server.allRequests.isEmpty)
+        await model.save()
+        #expect(model.draft == nil)
+        #expect(model.selected?.id == 5)
+        let create = try #require(server.requests(for: "rpc/CreateVideoClip").first)
+        let payload = try #require(try JSONSerialization.jsonObject(with: create.body) as? [String: Any])
+        #expect(payload["videoId"] as? Int == 42)
+        #expect(payload["startMs"] as? Int == 2000)
+        #expect(payload["endMs"] as? Int == 4000)
+        #expect(payload["posterMs"] as? Int == 2500)
+        #expect(payload["title"] as? String == "Pick")
+        let saved = try #require(model.selected)
+        model.startEdit(saved, durationMs: 10_000)
+        model.nudge(.start, direction: 1, durationMs: 10_000)
+        model.setTitle("Edited")
+        await model.save()
+        #expect(model.selected?.id == saved.id)
+        #expect(model.selected?.startMs == 2100)
+        let update = try #require(server.requests(for: "rpc/UpdateVideoClip").first)
+        let updated = try #require(try JSONSerialization.jsonObject(with: update.body) as? [String: Any])
+        #expect(updated["id"] as? Int == saved.id)
+        #expect(updated["revision"] as? Int == saved.revision)
+    }
+
+    @Test("Failed saves retain the draft for retry; stale reload fetches fresh clips")
+    func saveFailureAndReload() async throws {
+        let server = FakeHTTPServer()
+        server.routeSequence("rpc/CreateVideoClip", [.offline(), .json(["clip": Self.clip(id: 5, startMs: 0, endMs: 1000)])])
+        let model = VideoClipsModel(videoId: 42, apiClient: server.apiClient())
+        model.startDraft(ClipBounds(startMs: 0, endMs: 1000))
+        model.setTitle("Retain this")
+        await model.save()
+        #expect(model.draft?.title == "Retain this")
+        #expect(model.error != nil)
+        await model.save()
+        let saved = try #require(model.selected)
+        model.startEdit(saved, durationMs: 4000)
+        server.route("rpc/UpdateVideoClip", respond: .status(400, message: VideoClipRefusal.changed))
+        await model.save()
+        #expect(model.stale)
+        #expect(model.draft != nil)
+        server.route("rpc/ListVideoClips", respond: .json(["clips": [Self.clip(id: 5, startMs: 100, endMs: 1100)]]))
+        await model.reload()
+        #expect(model.draft == nil)
+        #expect(!model.stale)
+        #expect(model.clips.first?.startMs == 100)
+    }
+
+    @Test("Cancel never writes, and delete sends the revision and preserves siblings")
+    func cancelsAndDeletes() async throws {
+        let server = FakeHTTPServer()
+        server.route("rpc/DeleteVideoClip", respond: .json([:]))
+        let model = VideoClipsModel(videoId: 42, apiClient: server.apiClient())
+        model.apply(try Self.clips([Self.clip(id: 5, startMs: 0, endMs: 1000), Self.clip(id: 6, startMs: 500, endMs: 1500)]))
+        let first = try #require(model.clips.first)
+        model.startEdit(first, durationMs: 3000)
+        model.setTitle("Cancelled")
+        model.cancel()
+        #expect(model.clips.first == first)
+        #expect(server.allRequests.isEmpty)
+        model.select(first.id)
+        await model.delete(first)
+        #expect(model.selected == nil)
+        #expect(model.clips.map(\.id) == [6])
+        let request = try #require(server.requests(for: "rpc/DeleteVideoClip").first)
+        let body = try #require(try JSONSerialization.jsonObject(with: request.body) as? [String: Any])
+        #expect(body["id"] as? Int == first.id)
+        #expect(body["revision"] as? Int == first.revision)
+    }
+
+    @Test("An in-flight save cannot be cancelled or replaced by another draft")
+    func savingKeepsDraft() async throws {
+        let server = FakeHTTPServer()
+        let gate = DispatchSemaphore(value: 0)
+        let response = FakeHTTPServer.Response.json(["clip": Self.clip(id: 5, startMs: 0, endMs: 1000)])
+        server.route("rpc/CreateVideoClip") { _ in
+            _ = gate.wait(timeout: .now() + 5)
+            return response
+        }
+        let model = VideoClipsModel(videoId: 42, apiClient: server.apiClient())
+        model.startDraft(ClipBounds(startMs: 0, endMs: 1000))
+        model.setTitle("Saving")
+        let pending = Task { await model.save() }
+        while !model.saving { await Task.yield() }
+        model.cancel()
+        model.startDraft(ClipBounds(startMs: 2000, endMs: 3000))
+        #expect(model.draft?.title == "Saving")
+        gate.signal()
+        await pending.value
+        #expect(model.draft == nil)
+        #expect(model.selected?.id == 5)
+    }
+
 }

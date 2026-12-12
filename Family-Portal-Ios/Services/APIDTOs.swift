@@ -376,6 +376,8 @@ nonisolated struct PhotoWithPeopleDTO: Codable, Sendable {
     var similar: [Int]? = nil
     /// For a video a search found, where in it: absent for a photo, or a video matched only by its title.
     var match: MediaMatchDTO? = nil
+    /// How many clips a video has; absent for a photo and for a video with none.
+    var clipCount: Int? = nil
 }
 
 /// Where in a video a search matched (backend/photos.go `MediaMatch`): a frame that looks like the query, or a line of the transcript that says it.

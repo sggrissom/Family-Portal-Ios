@@ -366,14 +366,18 @@ final class VideoPlayerModel {
 struct VideoPlayerSection: View {
     /// The mirror's record, nil for a video opened by server id before the mirror holds it.
     let photo: Photo?
+    /// `GetPhoto`'s record when the mirror doesn't hold the video: its family and length, for clip editing.
+    let fetched: ImageDTO?
 
     @Environment(NetworkMonitor.self) private var network
+    @Environment(AuthService.self) private var authService
     @State private var model: VideoPlayerModel
     @State private var clips: VideoClipsModel
 
     /// `clipId` opens the video with that clip selected, from a `?clip=` link.
-    init(photo: Photo?, remoteId: Int, startMs: Int = 0, clipId: Int? = nil) {
+    init(photo: Photo?, remoteId: Int, startMs: Int = 0, clipId: Int? = nil, fetched: ImageDTO? = nil) {
         self.photo = photo
+        self.fetched = fetched
         _model = State(initialValue: VideoPlayerModel(photoId: remoteId, startMs: startMs))
         _clips = State(initialValue: VideoClipsModel(videoId: remoteId, linkedId: clipId))
     }
@@ -404,6 +408,16 @@ struct VideoPlayerSection: View {
         .task(id: network.isConnected) {
             guard network.isConnected, !clips.awaitingLink else { return }
             await clips.load()
+        }
+        .onChange(of: clips.playerBounds) { _, bounds in
+            model.loop = bounds.loop
+            model.setClip(bounds.clip, play: clips.playOnChange)
+        }
+        .onChange(of: clips.phase == .loaded ? clips.clips.count : nil, initial: true) { _, count in
+            if let count { PhotoBrowseService.shared.setClipCount(count, videoId: model.photoId) }
+        }
+        .onChange(of: clips.error) { _, error in
+            if let error { AccessibilityNotification.Announcement(error).post() }
         }
         .onChange(of: model.playback?.status) { _, status in
             // The mirror would catch up on its next pull; the badge and widgets needn't wait for it.
@@ -438,11 +452,8 @@ struct VideoPlayerSection: View {
             poster
         }
         note
-        if model.player != nil, !clips.clips.isEmpty {
-            VideoClipList(clips: clips) { id in
-                clips.select(id)
-                model.setClip(clips.selected?.bounds, play: id != nil)
-            }
+        if model.player != nil {
+            VideoClipList(clips: clips, player: model, canEdit: canEditClips, durationMs: durationMs)
         }
         if let transcript = model.transcript, model.player != nil {
             if transcript.status == GetVideoTranscriptResponseDTO.Status.done, !transcript.segments.isEmpty {
@@ -452,6 +463,19 @@ struct VideoPlayerSection: View {
                 model.seek(to: seconds)
             }
         }
+    }
+
+    /// Clips are made and changed by anyone who can edit the video, once it plays.
+    private var canEditClips: Bool {
+        guard model.phase == .ready else { return false }
+        if let photo { return authService.access.canContribute(to: photo) }
+        if let fetched { return authService.access.canContribute(fetched.familyId) }
+        return false
+    }
+
+    /// The server's length of the video, which clip bounds are checked against.
+    private var durationMs: Int {
+        photo?.durationMs ?? fetched?.durationMs ?? 0
     }
 
     private var poster: some View {

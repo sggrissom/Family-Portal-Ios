@@ -23,6 +23,23 @@ struct VideoBadge: View {
     }
 }
 
+/// "3 clips" on a video that has clips — the web's `ClipCountBadge`.
+struct ClipCountBadge: View {
+    let count: Int
+
+    var body: some View {
+        Label(ClipTimes.countText(count), systemImage: "scissors")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(.black.opacity(0.55), in: Capsule())
+            .padding(.horizontal, 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(ClipTimes.countText(count))
+    }
+}
+
 extension Photo {
     /// What a thumbnail needs to badge this as a video, or nil for a photo.
     var videoBadgeDuration: Int? { isVideo ? durationMs : nil }

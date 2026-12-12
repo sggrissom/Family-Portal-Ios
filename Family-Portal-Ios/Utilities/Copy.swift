@@ -504,6 +504,10 @@ nonisolated enum Copy {
         static func badgeLabel(_ duration: String) -> String { "Video, \(duration)" }
         static let deleteTitle = "Delete Video"
         static let deleteMessage = "This video will be permanently deleted."
+        /// Says how many clips go with it, as the web's `videoDeleteWarning` does.
+        static func deleteWarning(clipCount: Int) -> String {
+            clipCount > 0 ? "\(deleteMessage) Its \(ClipTimes.countText(clipCount)) will be deleted too." : deleteMessage
+        }
         static let delete = "Delete Video"
         static let notUploaded = "The original can be shared once this video has uploaded."
         static let noOriginal = "The original of this video isn't kept, so there is nothing to download."
@@ -537,7 +541,6 @@ nonisolated enum Copy {
 
     /// Clip wording shared with the web's `video-clips.tsx` and `VideoPlayer`.
     enum clips {
-        static let unplayable = "This clip no longer fits the video"
         static let heading = "Clips"
         static let watchFullVideo = "Watch full video"
         static let play = "Play"
@@ -550,6 +553,41 @@ nonisolated enum Copy {
         static func addedBy(_ name: String) -> String { "Added by \(name)" }
         static func copyLinkTo(_ label: String) -> String { "Copy link to \(label)" }
         static func time(_ at: String, of length: String) -> String { "\(at) / \(length)" }
+        static let create = "Create clip"
+        static let lastSeconds = "Clip last 10 seconds"
+        static let newClip = "New clip"
+        static let editClip = "Edit clip"
+        static let deleteClip = "Delete clip"
+        static let edit = "Edit"
+        static let delete = "Delete"
+        static func manage(_ label: String) -> String { "Edit or delete \(label)" }
+        static func deleteConfirm(_ label: String) -> String { "Delete the clip \(label)? The video stays." }
+        static let unplayable = "Unplayable"
+        static let clipStart = "Clip start"
+        static let clipEnd = "Clip end"
+        static func edgeName(_ edge: ClipEdge) -> String { edge == .start ? "Start" : "End" }
+        static func nudge(_ edge: ClipEdge, later: Bool) -> String { "\(edgeName(edge)) 0.1 seconds \(later ? "later" : "earlier")" }
+        static let nudgeEarlier = "−0.1 s"
+        static let nudgeLater = "+0.1 s"
+        static func setAtPlayhead(_ edge: ClipEdge) -> String { "Set \(edge == .start ? "start" : "end") at playhead" }
+        static func startReadout(_ time: String) -> String { "Start \(time)" }
+        static func endReadout(_ time: String) -> String { "End \(time)" }
+        static func lengthReadout(_ time: String) -> String { "Length \(time)" }
+        static let loopPreview = "Loop preview"
+        static let posterFrame = "Poster frame"
+        static func posterReadout(_ time: String) -> String { "Poster \(time)" }
+        static let setPosterAtPlayhead = "Set poster at playhead"
+        static let title = "Title"
+        static let titlePrompt = "Optional"
+        static let save = "Save clip"
+        static let saving = "Saving…"
+        static let cancel = "Cancel"
+        static let tryAgain = "Try again"
+        static let reload = "Reload clips"
+        static let needsConnection = "Saving a clip needs a connection."
+        static let saveFailed = "The clip couldn't be saved."
+        static let deleteFailed = "The clip couldn't be deleted."
+        static let reloadFailed = "The clips couldn't be reloaded."
     }
 
     /// Similar-photo groups and place filters on `family-photos.tsx`.
