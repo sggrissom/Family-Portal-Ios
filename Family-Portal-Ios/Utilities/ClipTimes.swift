@@ -116,6 +116,16 @@ nonisolated enum ClipTimes {
         return "\(VideoDuration.format(milliseconds: bounds.startMs))–\(VideoDuration.format(milliseconds: bounds.endMs))"
     }
 
+    /// The names of the people in a clip, in the order they were tagged (`clipPeopleText`).
+    static func peopleText(_ names: [String]) -> String {
+        names.joined(separator: ", ")
+    }
+
+    /// Tags a person who isn't tagged, untags one who is (`toggleClipPerson`).
+    static func togglePerson(_ personIds: [Int], _ personId: Int) -> [Int] {
+        personIds.contains(personId) ? personIds.filter { $0 != personId } : personIds + [personId]
+    }
+
     /// Where playback goes when asked to play or seek to `videoMs`: there if it is inside the clip, else the clip's start (`insideClip`). The last `replaySlackMs` count as the end, so play at the end replays.
     static func playFrom(_ clip: ClipBounds, videoMs: Double) -> Int {
         let lastPlayable = max(clip.startMs, clip.endMs - replaySlackMs)

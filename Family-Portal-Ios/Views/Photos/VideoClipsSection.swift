@@ -9,6 +9,7 @@ nonisolated struct ClipDraft: Equatable, Sendable {
     var bounds: ClipBounds
     var posterMs: Int
     var title: String = ""
+    var personIds: [Int] = []
 }
 
 /// One video's clips: the list from `ListVideoClips`, which one is selected, a `?clip=` link waiting for the list, and the editor's draft. Asked on each visit and never stored, like the playback links; saving needs a connection and is never queued.
@@ -31,6 +32,8 @@ final class VideoClipsModel {
 
     private(set) var phase: Phase = .idle
     private(set) var clips: [VideoClipDTO] = []
+    /// Who can be tagged on this video's clips, the performance's cast first.
+    private(set) var people: [ClipPersonChoiceDTO] = []
     private(set) var playRequest = 0
     private(set) var selectedId: Int?
     /// The clip whose link was copied last, for the checkmark.
@@ -84,7 +87,7 @@ final class VideoClipsModel {
                 .listVideoClips,
                 payload: ListVideoClipsRequestDTO(videoId: videoId)
             )
-            apply(response.clips)
+            apply(response.clips, people: response.people)
         } catch {
             AppLog.ui.error("Couldn't load the clips of video \(self.videoId): \(String(describing: error), privacy: .public)")
             phase = .failed
@@ -95,9 +98,10 @@ final class VideoClipsModel {
         }
     }
 
-    /// Takes a fresh list, selecting the linked clip the first time.
-    func apply(_ fresh: [VideoClipDTO]) {
+    /// Takes a fresh list, selecting the linked clip the first time. Nil `people` keeps the choices already known.
+    func apply(_ fresh: [VideoClipDTO], people: [ClipPersonChoiceDTO]? = nil) {
         clips = fresh
+        if let people { self.people = people }
         phase = .loaded
         if !linkResolved, let linkedId {
             linkResolved = true
@@ -137,7 +141,8 @@ final class VideoClipsModel {
             revision: clip.revision,
             bounds: bounds,
             posterMs: ClipTimes.keepPosterInside(bounds, posterMs: clip.posterMs),
-            title: clip.title
+            title: clip.title,
+            personIds: clip.personIds
         ))
     }
 
@@ -158,6 +163,11 @@ final class VideoClipsModel {
 
     func setTitle(_ title: String) {
         draft?.title = ClipTimes.limitTitle(title)
+    }
+
+    func togglePerson(_ personId: Int) {
+        guard let current = draft else { return }
+        draft?.personIds = ClipTimes.togglePerson(current.personIds, personId)
     }
 
     func togglePreview() {
@@ -188,13 +198,13 @@ final class VideoClipsModel {
                 response = try await apiClient.callRPC(.updateVideoClip, payload: UpdateVideoClipRequestDTO(
                     id: id, revision: draft.revision,
                     startMs: draft.bounds.startMs, endMs: draft.bounds.endMs,
-                    posterMs: draft.posterMs, title: draft.title
+                    posterMs: draft.posterMs, title: draft.title, personIds: draft.personIds
                 ))
             } else {
                 response = try await apiClient.callRPC(.createVideoClip, payload: CreateVideoClipRequestDTO(
                     videoId: videoId,
                     startMs: draft.bounds.startMs, endMs: draft.bounds.endMs,
-                    posterMs: draft.posterMs, title: draft.title
+                    posterMs: draft.posterMs, title: draft.title, personIds: draft.personIds
                 ))
             }
             let saved = response.clip
@@ -232,7 +242,7 @@ final class VideoClipsModel {
                 payload: ListVideoClipsRequestDTO(videoId: videoId)
             )
             cancel()
-            apply(response.clips)
+            apply(response.clips, people: response.people)
         } catch {
             failed(error, fallback: Copy.clips.reloadFailed)
         }
@@ -377,6 +387,12 @@ struct VideoClipList: View {
                             .font(.subheadline)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
+                        if !clip.peopleText.isEmpty {
+                            Label(clip.peopleText, systemImage: "person.2")
+                                .font(.caption)
+                                .lineLimit(2)
+                                .accessibilityLabel(Copy.clips.peopleInClip(clip.peopleText))
+                        }
                         if !clip.createdByName.isEmpty {
                             Text(Copy.clips.addedBy(clip.createdByName))
                                 .font(.caption)
@@ -486,6 +502,8 @@ private struct ClipEditor: View {
             .accessibilityAddTraits(clips.previewing ? .isSelected : [])
 
             posterControls(draft)
+
+            ClipPeopleChooser(clips: clips, selected: draft.personIds)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(Copy.clips.title)
@@ -618,6 +636,74 @@ private struct ClipEditor: View {
     }
 }
 
+/// Who is in the clip: the web's `ClipPeopleChooser`. The performance's cast first when the video is attached to one, then the rest of the family.
+private struct ClipPeopleChooser: View {
+    let clips: VideoClipsModel
+    let selected: [Int]
+
+    var body: some View {
+        let cast = clips.people.filter(\.inCast)
+        let rest = clips.people.filter { !$0.inCast }
+        if !clips.people.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(Copy.clips.people)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                if cast.isEmpty {
+                    options(rest)
+                } else {
+                    group(Copy.clips.cast, cast)
+                    if !rest.isEmpty {
+                        group(Copy.clips.restOfFamily, rest)
+                    }
+                }
+            }
+        }
+    }
+
+    private func group(_ heading: String, _ people: [ClipPersonChoiceDTO]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(heading)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            options(people)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(heading)
+        }
+    }
+
+    private func options(_ people: [ClipPersonChoiceDTO]) -> some View {
+        FlowLayout(spacing: 8) {
+            ForEach(people) { person in
+                chip(person)
+            }
+        }
+    }
+
+    private func chip(_ person: ClipPersonChoiceDTO) -> some View {
+        let isOn = selected.contains(person.id)
+        return Button {
+            clips.togglePerson(person.id)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isOn ? Color.accentColor : .secondary)
+                Text(person.name)
+                    .font(.subheadline)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(isOn ? Color.accentColor.opacity(0.18) : Color(.tertiarySystemFill), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(person.name)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 /// Two draggable and VoiceOver-adjustable boundaries on the video's timeline.
 private struct ClipTimeline: View {
     let bounds: ClipBounds
@@ -676,8 +762,10 @@ private struct ClipTimeline: View {
 }
 
 /// A clip's poster frame, or a film mark until the server has made one.
-private struct ClipThumbnail: View {
+struct ClipThumbnail: View {
     let link: String
+    var width: CGFloat = 64
+    var height: CGFloat = 40
 
     @State private var image: UIImage?
 
@@ -693,7 +781,7 @@ private struct ClipThumbnail: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 64, height: 40)
+        .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityHidden(true)
         .task(id: link) {
