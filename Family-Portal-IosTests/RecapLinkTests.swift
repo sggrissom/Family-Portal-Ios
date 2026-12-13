@@ -187,7 +187,7 @@ struct RecapLinkMediaTests {
         #expect(clips.map(\.id) == [101, 102])
         #expect(clips.map(\.videoId) == [60, 60])
         #expect(clips.map(\.label) == ["Opening", "0:30–0:41"])
-        #expect(clips.allSatisfy(\.included))
+        #expect(clips.allSatisfy { $0.included })
         #expect(share.routines[1].performances[0].clips.isEmpty)
         #expect(share.clipCount == 2)
 
@@ -198,7 +198,7 @@ struct RecapLinkMediaTests {
     @Test("Clips are ticked apart from their whole video, and an unticked clip is left out")
     func clipsIndependentOfVideo() throws {
         let videoOff = try share(.init(unpicked: [60]), clips: Self.groupClips)
-        #expect(videoOff.routines[0].performances[0].clips.allSatisfy(\.included))
+        #expect(videoOff.routines[0].performances[0].clips.allSatisfy { $0.included })
         let input = videoOff.recapInput(revisions: [:])
         #expect(input.routines[0].performances[0].mediaIds == [61])
         #expect(input.routines[0].performances[0].clipIds == [101, 102])
