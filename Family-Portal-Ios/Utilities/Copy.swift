@@ -579,6 +579,10 @@ nonisolated enum Copy {
         static let setPosterAtPlayhead = "Set poster at playhead"
         static let title = "Title"
         static let titlePrompt = "Optional"
+        static let people = "People in this clip"
+        static let cast = "Cast"
+        static let restOfFamily = "Rest of the family"
+        static func peopleInClip(_ names: String) -> String { "In this clip: \(names)" }
         static let save = "Save clip"
         static let saving = "Saving…"
         static let cancel = "Cancel"

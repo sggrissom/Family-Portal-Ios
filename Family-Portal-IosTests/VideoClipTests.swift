@@ -45,6 +45,10 @@ struct VideoClipTests {
         let list = try Self.decodeList(["clips": [["id": 1, "sourceImageId": 42, "startMs": 0, "endMs": 500]]])
         let clip = try #require(list.clips.first)
         #expect(clip.title.isEmpty)
+        #expect(clip.personIds.isEmpty)
+        #expect(clip.people.isEmpty)
+        #expect(clip.peopleText.isEmpty)
+        #expect(list.people.isEmpty)
         #expect(clip.thumbUrl.isEmpty)
         #expect(clip.createdByName.isEmpty)
         #expect(clip.label == "0:00–0:01")
@@ -265,6 +269,7 @@ struct VideoClipTests {
         #expect(payload["endMs"] as? Int == 4000)
         #expect(payload["posterMs"] as? Int == 2500)
         #expect(payload["title"] as? String == "Pick")
+        #expect(payload["personIds"] as? [Int] == [])
         let saved = try #require(model.selected)
         model.startEdit(saved, durationMs: 10_000)
         model.nudge(.start, direction: 1, durationMs: 10_000)
@@ -347,4 +352,107 @@ struct VideoClipTests {
         #expect(model.selected?.id == 5)
     }
 
+    // MARK: - People
+
+    private static let choices: [[String: Any]] = [
+        ["id": 2, "name": "Ben", "inCast": true],
+        ["id": 1, "name": "Ava", "inCast": true],
+        ["id": 9, "name": "Grandma"],
+    ]
+
+    private static func tagged(_ record: [String: Any], _ people: [(Int, String)]) -> [String: Any] {
+        var record = record
+        record["personIds"] = people.map(\.0)
+        record["people"] = people.map { ["id": $0.0, "name": $0.1] }
+        return record
+    }
+
+    @Test("A clip's people and the tagging choices decode, cast first as sent")
+    func decodesPeople() throws {
+        let list = try Self.decodeList([
+            "clips": [Self.tagged(Self.clip(id: 5, startMs: 0, endMs: 1000), [(2, "Ben"), (1, "Ava")])],
+            "people": Self.choices,
+        ])
+        let clip = try #require(list.clips.first)
+        #expect(clip.personIds == [2, 1])
+        #expect(clip.people.map(\.name) == ["Ben", "Ava"])
+        #expect(clip.peopleText == "Ben, Ava")
+        #expect(list.people.map(\.id) == [2, 1, 9])
+        #expect(list.people.map(\.inCast) == [true, true, false])
+    }
+
+    @Test("Toggling a person tags them at the end or untags them")
+    func togglePerson() {
+        #expect(ClipTimes.togglePerson([3], 5) == [3, 5])
+        #expect(ClipTimes.togglePerson([3, 5], 3) == [5])
+        #expect(ClipTimes.peopleText([]) == "")
+    }
+
+    @Test("Loading keeps the tagging choices; a list without them keeps the ones known")
+    func loadsChoices() async throws {
+        let server = FakeHTTPServer()
+        server.route("rpc/ListVideoClips", respond: .json(["clips": [Self.clip(id: 5, startMs: 0, endMs: 1000)], "people": Self.choices]))
+        let model = VideoClipsModel(videoId: 42, apiClient: server.apiClient())
+        await model.load()
+        #expect(model.people.map(\.id) == [2, 1, 9])
+        model.apply(try Self.clips([Self.clip(id: 6, startMs: 0, endMs: 1000)]))
+        #expect(model.people.map(\.id) == [2, 1, 9])
+    }
+
+    @Test("A new clip is saved with the people picked")
+    func createsTagged() async throws {
+        let server = FakeHTTPServer()
+        server.route("rpc/CreateVideoClip", respond: .json(["clip": Self.tagged(Self.clip(id: 5, startMs: 0, endMs: 1000), [(1, "Ava"), (9, "Grandma")])]))
+        let model = VideoClipsModel(videoId: 42, apiClient: server.apiClient())
+        model.startDraft(ClipBounds(startMs: 0, endMs: 1000))
+        #expect(model.draft?.personIds == [])
+        model.togglePerson(1)
+        model.togglePerson(2)
+        model.togglePerson(9)
+        model.togglePerson(2)
+        await model.save()
+        let request = try #require(server.requests(for: "rpc/CreateVideoClip").first)
+        let body = try #require(try JSONSerialization.jsonObject(with: request.body) as? [String: Any])
+        #expect(body["personIds"] as? [Int] == [1, 9])
+        #expect(model.selected?.peopleText == "Ava, Grandma")
+    }
+
+    @Test("Editing starts from the clip's people, and clearing them sends an empty list")
+    func editsAndClearsPeople() async throws {
+        let server = FakeHTTPServer()
+        server.route("rpc/UpdateVideoClip", respond: .json(["clip": Self.clip(id: 5, startMs: 0, endMs: 1000)]))
+        let model = VideoClipsModel(videoId: 42, apiClient: server.apiClient())
+        model.apply(try Self.clips([Self.tagged(Self.clip(id: 5, startMs: 0, endMs: 1000), [(2, "Ben")])]), people: try Self.decodeList(["people": Self.choices]).people)
+        let clip = try #require(model.clips.first)
+        model.startEdit(clip, durationMs: 4000)
+        #expect(model.draft?.personIds == [2])
+        model.togglePerson(2)
+        await model.save()
+        let request = try #require(server.requests(for: "rpc/UpdateVideoClip").first)
+        let body = try #require(try JSONSerialization.jsonObject(with: request.body) as? [String: Any])
+        #expect(body["personIds"] as? [Int] == [])
+        #expect(body["revision"] as? Int == clip.revision)
+        #expect(model.clips.first?.people.isEmpty == true)
+    }
+
+    @Test("A tag edit that raced another is refused with Reload, which brings back their people")
+    func staleTagEdit() async throws {
+        let server = FakeHTTPServer()
+        server.route("rpc/UpdateVideoClip", respond: .status(400, message: VideoClipRefusal.changed))
+        server.route("rpc/ListVideoClips", respond: .json([
+            "clips": [Self.tagged(Self.clip(id: 5, startMs: 0, endMs: 1000), [(1, "Ava")])],
+            "people": Self.choices,
+        ]))
+        let model = VideoClipsModel(videoId: 42, apiClient: server.apiClient())
+        model.apply(try Self.clips([Self.clip(id: 5, startMs: 0, endMs: 1000)]))
+        model.startEdit(try #require(model.clips.first), durationMs: 4000)
+        model.togglePerson(2)
+        await model.save()
+        #expect(model.stale)
+        #expect(model.draft?.personIds == [2])
+        await model.reload()
+        #expect(model.draft == nil)
+        #expect(model.clips.first?.personIds == [1])
+        #expect(model.people.count == 3)
+    }
 }

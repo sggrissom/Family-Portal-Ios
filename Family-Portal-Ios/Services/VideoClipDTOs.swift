@@ -19,6 +19,9 @@ nonisolated struct VideoClipDTO: Decodable, Sendable, Equatable, Identifiable {
     @OrZero var posterMs: Int
     /// Empty means "show the time range".
     @OrZero var title: String
+    /// The people in the clip, in the order they were tagged; empty when untagged.
+    @OrZero var personIds: [Int]
+    @OrZero var people: [VideoClipPersonDTO]
     @OrZero var createdBy: Int
     /// Who added it, for display.
     @OrZero var createdByName: String
@@ -32,15 +35,29 @@ nonisolated struct VideoClipDTO: Decodable, Sendable, Equatable, Identifiable {
 
     var bounds: ClipBounds { ClipBounds(startMs: startMs, endMs: endMs) }
     var label: String { ClipTimes.label(title: title, bounds: bounds) }
+    var peopleText: String { ClipTimes.peopleText(people.map(\.name)) }
+}
+
+nonisolated struct VideoClipPersonDTO: Decodable, Sendable, Equatable, Identifiable {
+    let id: Int
+    @OrZero var name: String
+}
+
+/// Someone who can be tagged on a video's clips; `inCast` marks the cast of the performance the video is attached to.
+nonisolated struct ClipPersonChoiceDTO: Decodable, Sendable, Equatable, Identifiable {
+    let id: Int
+    @OrZero var name: String
+    @OrZero var inCast: Bool
 }
 
 nonisolated struct ListVideoClipsRequestDTO: Encodable, Sendable {
     let videoId: Int
 }
 
-/// In start order, ties by id.
+/// Clips in start order, ties by id; `people` are the tagging choices, the cast first.
 nonisolated struct ListVideoClipsResponseDTO: Decodable, Sendable {
     @OrZero var clips: [VideoClipDTO]
+    @OrZero var people: [ClipPersonChoiceDTO]
 }
 
 nonisolated struct CreateVideoClipRequestDTO: Encodable, Sendable, Equatable {
@@ -49,6 +66,7 @@ nonisolated struct CreateVideoClipRequestDTO: Encodable, Sendable, Equatable {
     let endMs: Int
     let posterMs: Int
     let title: String
+    let personIds: [Int]
 }
 
 /// `revision` is the one last read; a stale one is refused with `VideoClipRefusal.changed`.
@@ -59,6 +77,8 @@ nonisolated struct UpdateVideoClipRequestDTO: Encodable, Sendable, Equatable {
     let endMs: Int
     let posterMs: Int
     let title: String
+    /// Replaces the clip's people; `[]` clears them.
+    let personIds: [Int]
 }
 
 nonisolated struct DeleteVideoClipRequestDTO: Encodable, Sendable, Equatable {
