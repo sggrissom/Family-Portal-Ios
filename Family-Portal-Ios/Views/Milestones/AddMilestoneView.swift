@@ -5,10 +5,8 @@ import SwiftData
 /// Save opens the milestone's own page in place of the form; its Done returns to wherever the form was opened from.
 struct AddMilestoneView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @Environment(SyncService.self) private var syncService
+    @Environment(FamilyRecords.self) private var records
     @Environment(AuthService.self) private var authService
-    @Environment(ErrorPresenter.self) private var errorPresenter
     @Environment(NetworkMonitor.self) private var network
 
     /// The whole roster rather than one person: a `@Query` predicate is fixed at `init` and cannot follow a `@State` selection.
@@ -218,55 +216,31 @@ struct AddMilestoneView: View {
 
     private func save() {
         guard !isReadingPhotos else { return }
-        guard let person else {
-            error = Copy.milestone.pickPerson
-            return
-        }
-        let text = descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else {
-            error = Copy.milestone.needsText
-            return
-        }
-        var entry = recordWhen
-        entry.anchorPersonId = person.serverId ?? 0
-        if let problem = entry.problem(isMoment: true, birthday: birthday) {
+        var draft = MomentDraft(for: person, category: category)
+        draft.text = descriptionText
+        draft.context = context
+        draft.when = recordWhen
+        // Resolved here rather than in the picker, so a photo untagged or deleted while the form was open drops out instead of being sent as an id the server rejects.
+        draft.photos = photoChoices.filter { selectedPhotoIds.contains($0.id) }
+        draft.newPhotos = newPhotos
+        // The tags go in the create itself, so there is no window where the moment is on the server without them.
+        draft.tagRemoteIds = tagRemoteIds
+        if let problem = draft.problem() {
             error = problem
             return
         }
-        let recordTime = entry.recordTime(isMoment: true, birthday: birthday)
-        let date = recordTime.isExactDay ? (DaySummaries.date(of: recordTime.from) ?? Date()) : RecordWhenEntry.sortDate(recordTime)
 
         error = nil
         isSaving = true
-        let milestone = Milestone(descriptionText: "", category: category, date: date)
-        milestone.setEntry(text, context: context)
-        milestone.person = person
-        milestone.recordTime = recordTime
-        modelContext.insert(milestone)
-        defaults.rememberPerson(person.id)
-
-        // Resolved here rather than in the picker, so a photo untagged or deleted while the form was open drops out instead of being sent as an id the server rejects.
-        let chosen = photoChoices.filter { selectedPhotoIds.contains($0.id) }
-        let tags = tagRemoteIds
-        let picked = newPhotos
-
         Task {
             do {
-                let photos = chosen + (try await MilestonePhotoUploads.queue(
-                    picked, artist: person, context: modelContext, syncService: syncService
-                ))
-                // The tags go in the create itself, so there is no window where the milestone is on the server without them.
-                try await syncService.addMilestone(
-                    milestone,
-                    for: person,
-                    photos: photos.isEmpty ? nil : photos,
-                    tagRemoteIds: tags.isEmpty ? nil : tags,
-                    recordTime: recordTime
-                )
+                let milestone = try await records.save(draft)
+                if let person { defaults.rememberPerson(person.id) }
                 saved = milestone
-            } catch {
-                dismiss()
-                errorPresenter.report(error, title: "Couldn't Save Moment")
+            } catch let failure {
+                // Nothing was kept, so the form stays open with what was typed.
+                error = failure.localizedDescription
+                isSaving = false
             }
         }
     }

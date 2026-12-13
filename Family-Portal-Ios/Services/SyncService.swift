@@ -850,65 +850,7 @@ final class SyncService {
 
     // MARK: - Push: Milestones
 
-    /// `photos` is the milestone's complete attachment set, or `nil` to say nothing about attachments. `tagRemoteIds` travels in the same call, so the milestone never exists on the server without its tags.
-    /// `recordTime` is what the form chose; `nil` sends the milestone's own, or its day when it has none.
-    func addMilestone(_ milestone: Milestone, for person: Person, photos: [Photo]? = nil, tagRemoteIds: [Int]? = nil, recordTime: RecordTime? = nil) async throws {
-        let payload = CreateMilestonePayload(
-            personLocalId: person.id.uuidString,
-            description: milestone.descriptionText,
-            category: milestone.category.rawValue,
-            milestoneDate: dateToAPIString(milestone.date),
-            photoLocalIds: photos?.map { $0.id.uuidString },
-            tagRemoteIds: tagRemoteIds,
-            context: milestone.context,
-            recordTime: recordTime ?? milestone.recordTime
-        )
-
-        try applyPhotosOptimistically(photos, to: milestone)
-        try applyTagsOptimistically(tagRemoteIds, to: milestone)
-
-        try await enqueueOperation(
-            type: .createMilestone,
-            localId: milestone.id.uuidString,
-            payload: payload,
-            dependsOnLocalId: unsyncedId(person)
-        )
-    }
-
-    /// `tagRemoteIds` is `nil` from any editor that did not show the tag picker: `[]` would clear the tags.
-    func updateMilestone(_ milestone: Milestone, photos: [Photo]? = nil, tagRemoteIds: [Int]? = nil, recordTime: RecordTime? = nil) async throws {
-        let payload = UpdateMilestonePayload(
-            description: milestone.descriptionText,
-            category: milestone.category.rawValue,
-            milestoneDate: dateToAPIString(milestone.date),
-            photoLocalIds: photos?.map { $0.id.uuidString },
-            tagRemoteIds: tagRemoteIds,
-            context: milestone.context,
-            recordTime: recordTime ?? milestone.recordTime
-        )
-
-        try applyPhotosOptimistically(photos, to: milestone)
-        try applyTagsOptimistically(tagRemoteIds, to: milestone)
-
-        try await enqueueOperation(
-            type: .updateMilestone,
-            localId: milestone.id.uuidString,
-            payload: payload,
-            dependsOnLocalId: nil
-        )
-    }
-
-    private func applyPhotosOptimistically(_ photos: [Photo]?, to milestone: Milestone) throws {
-        guard let photos else { return }
-        milestone.photoRemoteIds = photos.compactMap { $0.serverId }
-        try modelContext.save()
-    }
-
-    private func applyTagsOptimistically(_ tagRemoteIds: [Int]?, to milestone: Milestone) throws {
-        guard let tagRemoteIds else { return }
-        milestone.tagRemoteIds = tagRemoteIds
-        try modelContext.save()
-    }
+    // A moment is created and edited through `FamilyRecords`, which writes it and queues it as one step.
 
     func deleteMilestone(_ milestone: Milestone) async throws {
         try await deleteRecord(milestone, localId: milestone.id, serverId: milestone.serverId, as: .deleteMilestone)
@@ -962,16 +904,18 @@ final class SyncService {
     }
 
     func uploadPhoto(_ photo: Photo) async throws {
+        await enqueue([try Self.uploadOperation(for: photo)])
+    }
+
+    /// The upload of a photo already in the store, built but not queued, for a caller that queues it with the record it belongs to.
+    static func uploadOperation(for photo: Photo) throws -> PendingOperation {
         guard photo.imageData != nil else {
             throw SyncError.missingImageData
         }
-
-        let payload = UploadPhotoPayload(taggedPersonLocalIds: photo.taggedPeople.map { $0.id.uuidString })
-
-        try await enqueueOperation(
+        return try PendingOperation(
             type: .uploadPhoto,
             localId: photo.id.uuidString,
-            payload: payload,
+            encoding: UploadPhotoPayload(taggedPersonLocalIds: photo.taggedPeople.map { $0.id.uuidString }),
             dependsOnLocalId: nil
         )
     }
@@ -1036,14 +980,14 @@ final class SyncService {
         payload: T,
         dependsOnLocalId: String?
     ) async throws {
-        let payloadData = try JSONEncoder().encode(payload)
-        let operation = PendingOperation(
-            type: type,
-            localId: localId,
-            payload: payloadData,
-            dependsOnLocalId: dependsOnLocalId
-        )
-        await syncQueue.enqueue(operation)
+        await enqueue([try PendingOperation(type: type, localId: localId, encoding: payload, dependsOnLocalId: dependsOnLocalId)])
+    }
+
+    /// Queues operations already built, in order, and starts a run when online. Nothing here can fail, so a caller that has saved its records first is never left with records that are never sent; it must have saved them, since an operation whose record isn't in the store is dropped when it runs.
+    func enqueue(_ operations: [PendingOperation]) async {
+        for operation in operations {
+            await syncQueue.enqueue(operation)
+        }
         await updatePendingCount()
         if networkMonitor.isConnected {
             Task {

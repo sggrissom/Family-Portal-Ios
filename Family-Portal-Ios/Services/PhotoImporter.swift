@@ -347,7 +347,7 @@ final class PhotoImporter {
             if let changedDate { photo.photoDate = changedDate.localRecordDay() }
             if let recordTime {
                 photo.recordTime = recordTime
-                photo.photoDate = recordTime.isExactDay ? (DaySummaries.date(of: recordTime.from) ?? photo.photoDate) : RecordWhenEntry.sortDate(recordTime)
+                photo.photoDate = recordTime.sortDate(fallback: photo.photoDate)
             }
             try context.save()
             // "keep" unless the date was changed: the upload already sent the resolved date. An approximate date goes as `recordTime`, which overrides "keep".

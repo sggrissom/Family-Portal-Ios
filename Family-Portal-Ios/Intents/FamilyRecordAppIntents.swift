@@ -19,11 +19,11 @@ struct AddQuoteIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let records = IntentServices.familyRecords else { throw QuickQuote.Failure.notReady }
         let quote = try await QuickQuote.save(
             text,
             personRemoteId: person.id,
-            context: DataStore.shared.container.mainContext,
-            syncService: IntentServices.syncService,
+            records: records,
             user: AuthService.cachedUser()
         )
         return .result(dialog: "Added to \(quote.personName)'s quotes.")
@@ -122,7 +122,7 @@ nonisolated struct FamilyRecordShortcuts: AppShortcutsProvider {
 /// The app's services as an intent reaches them. Set when the app starts, before any intent can run: the system launches the app to run one, and the `App` is built first.
 @MainActor
 enum IntentServices {
-    static var syncService: SyncService?
+    static var familyRecords: FamilyRecords?
 }
 
 /// Writes one quote the way the moment form does, for a caller with no form: today, said by `personRemoteId`, queued for sync.
@@ -139,6 +139,8 @@ enum QuickQuote {
         case unknownPerson
         case viewOnly
         case empty
+        /// The app's services aren't built, which only a test sees.
+        case notReady
 
         var localizedStringResource: LocalizedStringResource {
             switch self {
@@ -146,6 +148,7 @@ enum QuickQuote {
             case .unknownPerson: "That person isn't in Family Record on this phone yet. Open the app to sync, then try again."
             case .viewOnly: "You can view this family but not add to it."
             case .empty: "The quote was empty."
+            case .notReady: "Open Family Record, then try again."
             }
         }
     }
@@ -153,8 +156,7 @@ enum QuickQuote {
     static func save(
         _ text: String,
         personRemoteId: Int,
-        context: ModelContext,
-        syncService: SyncService?,
+        records: FamilyRecords,
         user: AuthResponseDTO?,
         today: Date = Date()
     ) async throws -> Saved {
@@ -165,19 +167,13 @@ enum QuickQuote {
         let id = String(personRemoteId)
         var descriptor = FetchDescriptor<Person>(predicate: #Predicate { $0.remoteId == id })
         descriptor.fetchLimit = 1
-        guard let person = try context.fetch(descriptor).first else { throw Failure.unknownPerson }
+        guard let person = try records.modelContext.fetch(descriptor).first else { throw Failure.unknownPerson }
         guard FamilyAccess(auth: user).canContribute(to: person) else { throw Failure.viewOnly }
 
-        let recordTime = RecordTime.exact(day: WhenEntry.localDateString(today))
-        let milestone = Milestone(descriptionText: "", category: .quote, date: DaySummaries.date(of: recordTime.from) ?? today)
-        milestone.setEntry(trimmed, context: "")
-        milestone.person = person
-        milestone.recordTime = recordTime
-        context.insert(milestone)
-        try context.save()
-
-        // Queueing is local; the upload runs behind it, and the queue retries what doesn't make it before the system suspends the app.
-        try await syncService?.addMilestone(milestone, for: person, recordTime: recordTime)
+        // Today, as the form's own default; queueing is local, and the queue retries what doesn't make it before the system suspends the app.
+        var draft = MomentDraft(for: person, category: .quote)
+        draft.text = trimmed
+        let milestone = try await records.save(draft, now: today)
         return Saved(milestone: milestone, personName: person.name.firstName)
     }
 }

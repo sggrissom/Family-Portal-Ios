@@ -77,6 +77,11 @@ nonisolated struct PendingOperation: Codable, Identifiable, Sendable {
         self.dependsOnLocalId = dependsOnLocalId
     }
 
+    /// An operation with its payload encoded now. Encoding is the only part of queueing that can fail, so a caller builds every operation before it writes anything it would have to undo.
+    init<Payload: Encodable>(type: SyncOperationType, localId: String, encoding payload: Payload, dependsOnLocalId: String?) throws {
+        self.init(type: type, localId: localId, payload: try JSONEncoder().encode(payload), dependsOnLocalId: dependsOnLocalId)
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, type, localId, payload, createdAt, retryCount, blockedCount, dependsOnLocalId
     }
