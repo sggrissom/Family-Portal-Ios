@@ -16,6 +16,8 @@ struct CompetitionShareSheet: View {
     let media: CompetitionShare.MediaSource
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(ActivityService.self) private var service
+    @State private var clips: [Int: [VideoClipDTO]] = [:]
     @State private var options: CompetitionShare.Options
     @State private var file: URL?
     @State private var isPDF = false
@@ -52,7 +54,9 @@ struct CompetitionShareSheet: View {
     }
 
     private var share: CompetitionShare {
-        CompetitionShare(
+        var source = media
+        source.clips = clips
+        return CompetitionShare(
             event: event,
             seasonName: seasonName,
             routines: routines,
@@ -60,7 +64,7 @@ struct CompetitionShareSheet: View {
             roles: roles,
             people: people,
             options: options,
-            media: media
+            media: source
         )
     }
 
@@ -138,6 +142,19 @@ struct CompetitionShareSheet: View {
         }
         .onAppear { ShareRendering.clearOldFiles() }
         .task(id: options) { render(current) }
+        .task { await loadClips() }
+    }
+
+    /// Only a recap link carries clips, so they're asked for only when one can be made. A video whose clips can't be read offers none.
+    private func loadClips() async {
+        guard recapLink != nil else { return }
+        var loaded: [Int: [VideoClipDTO]] = [:]
+        for videoId in media.clipVideoIds {
+            if let list = try? await service.videoClips(videoId: videoId), !list.isEmpty {
+                loaded[videoId] = list
+            }
+        }
+        clips = loaded
     }
 
     private func render(_ share: CompetitionShare) {

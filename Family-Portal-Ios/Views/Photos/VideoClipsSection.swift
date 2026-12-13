@@ -762,8 +762,10 @@ private struct ClipTimeline: View {
 }
 
 /// A clip's poster frame, or a film mark until the server has made one.
-private struct ClipThumbnail: View {
+struct ClipThumbnail: View {
     let link: String
+    var width: CGFloat = 64
+    var height: CGFloat = 40
 
     @State private var image: UIImage?
 
@@ -779,7 +781,7 @@ private struct ClipThumbnail: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 64, height: 40)
+        .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityHidden(true)
         .task(id: link) {

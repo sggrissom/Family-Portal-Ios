@@ -392,6 +392,10 @@ nonisolated enum Copy {
             static func videoLabel(_ n: Int, _ place: String) -> String { "Video \(n), \(place)" }
             static func photoCount(_ n: Int) -> String { n == 1 ? "1 photo" : "\(n) photos" }
             static func videoCount(_ n: Int) -> String { n == 1 ? "1 video" : "\(n) videos" }
+            static func clipsIn(_ place: String) -> String { "Clips, \(place)" }
+            static func clipsInLink(_ n: Int) -> String {
+                n == 1 ? "1 clip goes out with the link, under Highlights." : "\(n) clips go out with the link, under Highlights."
+            }
             static let stillUploading = "Still uploading"
             static let previewTitle = "Preview picture"
             static let previewNote = "Shown with the event name when the link is posted on social media."

@@ -403,6 +403,14 @@ final class ActivityService {
         return response.links
     }
 
+    func videoClips(videoId: Int) async throws -> [VideoClipDTO] {
+        let response: ListVideoClipsResponseDTO = try await apiClient.callRPC(
+            .listVideoClips,
+            payload: ListVideoClipsRequestDTO(videoId: videoId)
+        )
+        return response.clips
+    }
+
     func revokeRecapLink(id: Int) async throws {
         let _: ActivityDeleteResponseDTO = try await apiClient.callRPC(
             .revokeRecapLink,

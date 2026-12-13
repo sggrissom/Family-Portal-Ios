@@ -38,6 +38,7 @@ struct CompetitionShare: Equatable {
         let matchup: String?
         let results: [Result]
         var media: [Media] = []
+        var clips: [Clip] = []
     }
 
     /// A photo or video a recap link can carry. Ticked unless the sender unticked it; one the server doesn't have yet is listed but can't go.
@@ -50,12 +51,40 @@ struct CompetitionShare: Equatable {
         let included: Bool
     }
 
+    /// A clip of one of the performance's videos. Ticked unless the sender unticked it, apart from whether its whole video goes.
+    struct Clip: Identifiable, Equatable {
+        let id: Int
+        let videoId: Int
+        let thumbUrl: String
+        let label: String
+        let lengthMs: Int
+        /// Its video is ready, so its poster can be the preview picture.
+        let isReady: Bool
+        let included: Bool
+    }
+
+    /// A clip the sender unticked, on the performance it was listed under.
+    nonisolated struct ClipPick: Hashable {
+        let performanceId: Int
+        let clipId: Int
+    }
+
     /// The preview picture the sender chose for the link.
     nonisolated enum PreviewChoice: Hashable {
-        /// The first ticked photo, else the first ticked ready video, else none.
+        /// The first ticked photo, else the first ticked ready video, else the first ticked clip poster, else none.
         case automatic
         case noImage
         case media(Int)
+        case clip(Int)
+    }
+
+    /// A picture that can be the preview: a ticked photo, ready video or clip poster.
+    struct PreviewOption: Identifiable, Equatable {
+        /// `.media` or `.clip`.
+        let id: PreviewChoice
+        let isPhoto: Bool
+        /// The clip's poster; empty for a photo or video, shown by its id.
+        var thumbUrl: String = ""
     }
 
     /// What the server holds for this event: the event's own media and each performance's, by the server's performance id. Only these can go in a link.
@@ -63,8 +92,15 @@ struct CompetitionShare: Equatable {
         var eventPhotoIds: [Int] = []
         var event: [MediaRefDTO] = []
         var performances: [Int: [MediaRefDTO]] = [:]
+        /// Clips by video id, for the videos on the performances.
+        var clips: [Int: [VideoClipDTO]] = [:]
 
         init() {}
+
+        /// The performances' videos whose clips the sheet offers.
+        var clipVideoIds: [Int] {
+            Set(performances.values.flatMap { $0 }.filter { $0.mediaKind == MediaKind.video.rawValue && $0.status != 2 }.map(\.id)).sorted()
+        }
 
         init(_ response: GetEventDetailResponseDTO) {
             eventPhotoIds = response.photoIds
@@ -91,6 +127,7 @@ struct CompetitionShare: Equatable {
         var isSnapshot = false
         /// Media ids the sender unticked; everything else goes.
         var unpicked: Set<Int> = []
+        var unpickedClips: Set<ClipPick> = []
         var preview: PreviewChoice = .automatic
     }
 
@@ -105,22 +142,34 @@ struct CompetitionShare: Equatable {
     var media: [Media] = []
     var previewChoice: PreviewChoice = .automatic
 
-    /// Ticked photos and ready videos, in link order: the event's, then each performance's.
-    var previewChoices: [Media] {
-        (media + routines.flatMap(\.performances).flatMap(\.media)).filter { $0.included && $0.isReady }
+    /// Ticked photos and ready videos in link order, the event's then each performance's, then the posters of ticked clips of ready videos.
+    var previewChoices: [PreviewOption] {
+        let performances = routines.flatMap(\.performances)
+        let media = (media + performances.flatMap(\.media))
+            .filter { $0.included && $0.isReady }
+            .map { PreviewOption(id: .media($0.id), isPhoto: $0.kind == .photo) }
+        let clips = performances.flatMap(\.clips)
+            .filter { $0.included && $0.isReady && !$0.thumbUrl.isEmpty }
+            .map { PreviewOption(id: .clip($0.id), isPhoto: false, thumbUrl: $0.thumbUrl) }
+        return media + clips
     }
 
-    /// The media id shown when the link is posted, or nil for no image. A chosen picture that is no longer offered goes back to the default.
-    var preview: Int? {
+    /// The picture shown when the link is posted, `.media` or `.clip`, or nil for no image. A chosen picture that is no longer offered goes back to the default.
+    var preview: PreviewChoice? {
         let choices = previewChoices
         switch previewChoice {
         case .noImage:
             return nil
-        case .media(let id) where choices.contains(where: { $0.id == id }):
-            return id
+        case let chosen where choices.contains(where: { $0.id == chosen }):
+            return chosen
         default:
-            return (choices.first { $0.kind == .photo } ?? choices.first)?.id
+            return (choices.first { $0.isPhoto } ?? choices.first)?.id
         }
+    }
+
+    /// How many clips the link will carry.
+    var clipCount: Int {
+        routines.flatMap(\.performances).flatMap(\.clips).filter(\.included).count
     }
 
     var text: String {
@@ -203,7 +252,13 @@ extension CompetitionShare {
                             when: spansDays ? ActivityDateText.occurred(detail.appearance, at: detail.event) : nil,
                             matchup: matchup.isRecorded ? matchup.parts.joined(separator: " · ") : nil,
                             results: detail.results.map { Self.result($0, people: people, showsNames: options.showsNames) },
-                            media: Self.mediaChoices(detail.photoIds, server: media.performances[detail.id] ?? [], unpicked: options.unpicked)
+                            media: Self.mediaChoices(detail.photoIds, server: media.performances[detail.id] ?? [], unpicked: options.unpicked),
+                            clips: Self.clipChoices(
+                                performanceId: detail.id,
+                                server: media.performances[detail.id] ?? [],
+                                clips: media.clips,
+                                unpicked: options.unpickedClips
+                            )
                         )
                     }
                 )
@@ -233,6 +288,25 @@ extension CompetitionShare {
                 included: !unpicked.contains(id)
             )
         }
+    }
+
+    /// The clips of the performance's videos as the server lists them; a failed video's and an unplayable clip aren't offered.
+    private static func clipChoices(performanceId: Int, server: [MediaRefDTO], clips: [Int: [VideoClipDTO]], unpicked: Set<ClipPick>) -> [Clip] {
+        server
+            .filter { $0.mediaKind == MediaKind.video.rawValue && $0.status != 2 }
+            .flatMap { video in
+                (clips[video.id] ?? []).filter { !$0.unplayable }.map { clip in
+                    Clip(
+                        id: clip.id,
+                        videoId: video.id,
+                        thumbUrl: clip.thumbUrl,
+                        label: clip.label,
+                        lengthMs: ClipTimes.length(clip.bounds),
+                        isReady: video.status == 0,
+                        included: !unpicked.contains(ClipPick(performanceId: performanceId, clipId: clip.id))
+                    )
+                }
+            }
     }
 
     private static func result(_ result: ActivityResultDTO, people: ActivityPeople, showsNames: Bool) -> Result {
@@ -282,15 +356,25 @@ extension CompetitionShare {
                             results: performance.results.map {
                                 RecapResultDTO(kind: $0.kind?.rawValue ?? "", text: $0.text, detail: $0.detail ?? "")
                             },
-                            mediaIds: Self.includedIds(performance.media)
+                            mediaIds: Self.includedIds(performance.media),
+                            clipIds: performance.clips.filter(\.included).map(\.id)
                         )
                     }
                 )
             },
             mediaIds: Self.includedIds(media),
-            previewMediaId: preview ?? 0,
+            previewMediaId: previewIds.media,
+            previewClipId: previewIds.clip,
             introduction: introduction
         )
+    }
+
+    private var previewIds: (media: Int, clip: Int) {
+        switch preview {
+        case .media(let id): return (id, 0)
+        case .clip(let id): return (0, id)
+        default: return (0, 0)
+        }
     }
 
     private static func includedIds(_ media: [Media]) -> [Int] {

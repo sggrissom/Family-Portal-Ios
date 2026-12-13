@@ -105,11 +105,12 @@ struct RecapLinksSection: View {
         }
     }
 
-    /// The performance's or the event's media, under the name the picker shows it by.
+    /// The performance's or the event's media and clips, under the name the picker shows it by.
     private struct MediaGroup: Identifiable {
         let id: Int
         let title: String
         let media: [CompetitionShare.Media]
+        var clips: [CompetitionShare.Clip] = []
     }
 
     private var mediaGroups: [MediaGroup] {
@@ -119,18 +120,19 @@ struct RecapLinksSection: View {
                 MediaGroup(
                     id: performance.id,
                     title: [routine.name, performance.when, performance.matchup].compactMap { $0 }.joined(separator: " · "),
-                    media: performance.media
+                    media: performance.media,
+                    clips: performance.clips
                 )
             }
         }
-        return ([event] + performances).filter { !$0.media.isEmpty }
+        return ([event] + performances).filter { !$0.media.isEmpty || !$0.clips.isEmpty }
     }
 
     @ViewBuilder
     private var mediaRows: some View {
         let groups = mediaGroups
         if !groups.isEmpty {
-            let hasVideos = groups.contains { $0.media.contains { $0.kind == .video } }
+            let hasVideos = groups.contains { !$0.clips.isEmpty || $0.media.contains { $0.kind == .video } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(hasVideos ? Strings.mediaTitleWithVideos : Strings.mediaTitle)
                     .font(.subheadline.weight(.semibold))
@@ -142,20 +144,39 @@ struct RecapLinksSection: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(group.title)
                         .font(.subheadline)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(group.media) { item in
-                                mediaTile(item, label: label(item, in: group))
+                    if !group.media.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(group.media) { item in
+                                    mediaTile(item, label: label(item, in: group))
+                                }
                             }
                         }
                     }
                 }
+                if !group.clips.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(group.clips) { clip in
+                            clipRow(clip, performanceId: group.id)
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Strings.clipsIn(group.title))
+                }
+            }
+            if share.clipCount > 0 {
+                Text(Strings.clipsInLink(share.clipCount))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             let choices = share.previewChoices
             if !choices.isEmpty {
                 let choiceLabels = Dictionary(
-                    groups.flatMap { group in group.media.map { ($0.id, label($0, in: group)) } },
+                    groups.flatMap { group in
+                        group.media.map { (CompetitionShare.PreviewChoice.media($0.id), label($0, in: group)) }
+                            + group.clips.map { (CompetitionShare.PreviewChoice.clip($0.id), $0.label) }
+                    },
                     uniquingKeysWith: { first, _ in first }
                 )
                 VStack(alignment: .leading, spacing: 6) {
@@ -177,9 +198,13 @@ struct RecapLinksSection: View {
                             }
                             ForEach(choices) { item in
                                 previewTile(selected: share.preview == item.id, label: choiceLabels[item.id] ?? "") {
-                                    options.preview = .media(item.id)
+                                    options.preview = item.id
                                 } content: {
-                                    thumbnail(item.id)
+                                    if case .media(let id) = item.id {
+                                        thumbnail(id)
+                                    } else {
+                                        ClipThumbnail(link: item.thumbUrl, width: 72, height: 72)
+                                    }
                                 }
                             }
                         }
@@ -237,6 +262,37 @@ struct RecapLinksSection: View {
         .accessibilityAddTraits(item.included ? .isSelected : [])
     }
 
+    private func clipRow(_ clip: CompetitionShare.Clip, performanceId: Int) -> some View {
+        let pick = CompetitionShare.ClipPick(performanceId: performanceId, clipId: clip.id)
+        return Button {
+            if options.unpickedClips.contains(pick) {
+                options.unpickedClips.remove(pick)
+            } else {
+                options.unpickedClips.insert(pick)
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: clip.included ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(clip.included ? Color.accentColor : Color.secondary)
+                ClipThumbnail(link: clip.thumbUrl)
+                Text(clip.label)
+                    .font(.subheadline)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Text(VideoDuration.format(milliseconds: clip.lengthMs))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(clip.label)
+        .accessibilityAddTraits(clip.included ? .isSelected : [])
+    }
+
     private func previewTile<Content: View>(
         selected: Bool,
         label: String,
@@ -257,7 +313,7 @@ struct RecapLinksSection: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// "2 routines, 1 video and 3 photos", counting only what's ticked.
+    /// "2 routines, 1 video, 2 clips and 3 photos", counting only what's ticked.
     private var included: String {
         let picked = (share.media + share.routines.flatMap(\.performances).flatMap(\.media)).filter(\.included)
         let videos = picked.filter { $0.kind == .video }.count
@@ -265,6 +321,7 @@ struct RecapLinksSection: View {
         let parts = [
             count(share.routines.count),
             videos > 0 ? Strings.videoCount(videos) : nil,
+            share.clipCount > 0 ? ClipTimes.countText(share.clipCount) : nil,
             photos > 0 ? Strings.photoCount(photos) : nil,
         ].compactMap { $0 }
         guard parts.count > 1 else { return parts[0] }
