@@ -386,7 +386,19 @@ final class ActivityService {
         return response.photoIds
     }
 
-    // MARK: - Recap links (online only, never queued or cached)
+    // MARK: - Highlights and recap links (online only, never queued or cached)
+
+    func eventHighlights(eventId: Int) async throws -> EventHighlightsDTO {
+        try await apiClient.callRPC(.getEventHighlights, payload: EventHighlightsRequestDTO(eventId: eventId))
+    }
+
+    func setHighlights(eventId: Int, set: EventHighlightSetDTO, clipIds: [Int]) async throws -> EventHighlightSetDTO {
+        let response: SetHighlightsResponseDTO = try await apiClient.callRPC(
+            .setHighlights,
+            payload: SetHighlightsRequestDTO(eventId: eventId, personId: set.personId, revision: set.revision, clipIds: clipIds)
+        )
+        return response.highlights
+    }
 
     func createRecapLink(eventId: Int, expiresInDays: Int, recap: RecapInputDTO) async throws -> CreateRecapLinkResponseDTO {
         try await apiClient.callRPC(
@@ -401,14 +413,6 @@ final class ActivityService {
             payload: ListRecapLinksRequestDTO(eventId: eventId)
         )
         return response.links
-    }
-
-    func videoClips(videoId: Int) async throws -> [VideoClipDTO] {
-        let response: ListVideoClipsResponseDTO = try await apiClient.callRPC(
-            .listVideoClips,
-            payload: ListVideoClipsRequestDTO(videoId: videoId)
-        )
-        return response.clips
     }
 
     func revokeRecapLink(id: Int) async throws {

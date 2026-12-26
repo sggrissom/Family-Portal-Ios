@@ -27,7 +27,8 @@ struct RecapLinkTests {
                     ]
                 ),
             ],
-            snapshotLabel: nil
+            snapshotLabel: nil,
+            showsNames: roster != nil
         )
     }
 
@@ -76,7 +77,7 @@ struct RecapLinkTests {
     func decodesLinks() throws {
         let json = """
         {"links":[
-          {"id":2,"createdAt":"2026-11-21T20:17:10Z","expiresAt":"2026-12-21T20:17:10Z","expired":false,"createdByName":"Sam","canRevoke":true,"routineCount":3,"snapshotLabel":""},
+          {"id":2,"createdAt":"2026-11-21T20:17:10Z","expiresAt":"2026-12-21T20:17:10Z","expired":false,"createdByName":"Sam","canRevoke":true,"routineCount":3,"snapshotLabel":"","allowsDownloads":true},
           {"id":1,"createdAt":"2026-11-20T08:00:00Z","expired":true,"createdByName":"","canRevoke":false,"routineCount":1,"snapshotLabel":"Results so far, as of Nov 20, 2026"}
         ]}
         """
@@ -85,6 +86,8 @@ struct RecapLinkTests {
         let links = try decoder.decode(ListRecapLinksResponseDTO.self, from: Data(json.utf8)).links
         #expect(links.map(\.id) == [2, 1])
         #expect(links[0].expiresAt != nil)
+        #expect(links[0].allowsDownloads)
+        #expect(!links[1].allowsDownloads)
         #expect(links[1].expiresAt == nil)
         #expect(links[1].expired)
         #expect(links[1].snapshotLabel.hasPrefix("Results so far"))
@@ -144,20 +147,18 @@ struct RecapLinkMediaTests {
     private func share(
         _ options: CompetitionShare.Options = .init(),
         shown: [[String: Any]]? = nil,
-        clips: [Int: [[String: Any]]] = [:],
         server: ((inout CompetitionShare.MediaSource) -> Void)? = nil
     ) throws -> CompetitionShare {
         let response = try response()
         let entries = try [Self.group, Self.solo].map { try decode(ActivityEntryDTO.self, $0) }
         let appearances = try shown.map { try $0.map { try decode(AppearanceDetailDTO.self, $0) } } ?? response.appearances
         var source = CompetitionShare.MediaSource(response)
-        source.clips = try clips.mapValues { try $0.map { try decode(VideoClipDTO.self, $0) } }
         server?(&source)
         return CompetitionShare(
             event: response.event,
             seasonName: response.season.name,
             routines: CompetitionRoutine.list(entries: entries, appearances: appearances),
-            rosters: [:],
+            rosters: [1: [11], 2: [11, 12]],
             people: ActivityPeople([]),
             options: options,
             media: source
@@ -171,113 +172,84 @@ struct RecapLinkMediaTests {
         ]
     }
 
-    /// The group's ready video 60 has three clips, one of them no longer playable.
-    private static let groupClips: [Int: [[String: Any]]] = [
-        60: [
-            clip(id: 101, startMs: 2_000, endMs: 8_000, title: "Opening"),
-            clip(id: 102, startMs: 30_000, endMs: 41_000),
-            clip(id: 103, startMs: 50_000, endMs: 50_200, unplayable: true),
-        ],
-    ]
-
-    @Test("A performance's clips are listed under it and all ticked to start; an unplayable one isn't offered")
-    func clipsTickedByDefault() throws {
-        let share = try share(clips: Self.groupClips)
-        let clips = share.routines[0].performances[0].clips
-        #expect(clips.map(\.id) == [101, 102])
-        #expect(clips.map(\.videoId) == [60, 60])
-        #expect(clips.map(\.label) == ["Opening", "0:30–0:41"])
-        #expect(clips.allSatisfy { $0.included })
-        #expect(share.routines[1].performances[0].clips.isEmpty)
-        #expect(share.clipCount == 2)
-
-        let input = share.recapInput(revisions: [:])
-        #expect(input.routines.map { $0.performances.map(\.clipIds) } == [[[101, 102]], [[]]])
+    private func highlights() throws -> EventHighlightsDTO {
+        let opening = Self.clip(id: 101, title: "Opening")
+        let reprise = Self.clip(id: 102, startMs: 30_000, endMs: 41_000)
+        let unreadied = Self.clip(id: 103, thumbUrl: "")
+        let omitted = Self.clip(id: 201, videoId: 90)
+        return try decode(EventHighlightsDTO.self, [
+            "eventId": 3,
+            "show": ["personId": 0, "revision": 1, "clips": [reprise, opening, unreadied]],
+            "people": [
+                ["personId": 11, "name": "Ada", "revision": 2, "clips": [opening, omitted]],
+                ["personId": 12, "name": "Clara", "revision": 0, "clips": NSNull()],
+            ],
+            "clips": [opening, reprise, unreadied, omitted],
+        ])
     }
 
-    @Test("Clips are ticked apart from their whole video, and an unticked clip is left out")
-    func clipsIndependentOfVideo() throws {
-        let videoOff = try share(.init(unpicked: [60]), clips: Self.groupClips)
-        #expect(videoOff.routines[0].performances[0].clips.allSatisfy { $0.included })
-        let input = videoOff.recapInput(revisions: [:])
+    @Test("The event set uses its curated order and is independent of the whole video toggle")
+    func curatedShow() throws {
+        let data = try highlights()
+        let share = try share(.init(unpicked: [60])).addingHighlights(data, selections: [:])
+        #expect(share.highlightChoices.map(\.id) == [0])
+        #expect(share.includedHighlightClips.map(\.id) == [102, 101, 103])
+        let input = share.recapInput(revisions: [:])
+        #expect(input.includesShowHighlights)
         #expect(input.routines[0].performances[0].mediaIds == [61])
-        #expect(input.routines[0].performances[0].clipIds == [101, 102])
-
-        let clipOff = try share(.init(unpickedClips: [.init(performanceId: 10, clipId: 101)]), clips: Self.groupClips)
-        #expect(clipOff.routines[0].performances[0].clips.map(\.included) == [false, true])
-        #expect(clipOff.clipCount == 1)
-        #expect(clipOff.recapInput(revisions: [:]).routines[0].performances[0].clipIds == [102])
-        #expect(clipOff.recapInput(revisions: [:]).routines[0].performances[0].mediaIds == [60, 61])
+        #expect(input.highlightPersonIds.isEmpty)
+        #expect(data.showSuggestion == [101, 201])
     }
 
-    @Test("Leaving a routine out drops its clips")
-    func omittedRoutineDropsClips() throws {
-        let share = try share(.init(omitted: [1]), clips: Self.groupClips)
-        #expect(share.routines.map(\.name) == ["Firework"])
-        #expect(share.clipCount == 0)
-        #expect(share.recapInput(revisions: [:]).routines.flatMap(\.performances).allSatisfy { $0.clipIds.isEmpty })
+    @Test("A person's set with clips from omitted routines needs an explicit opt-in")
+    func namedSetWithOmittedClips() throws {
+        let source = try share(.init(showsNames: true))
+        let data = try highlights()
+        let defaults = source.addingHighlights(data, selections: [:])
+        #expect(defaults.highlightChoices.map(\.id) == [0, 11])
+        #expect(defaults.highlightChoices.map(\.included) == [true, false])
+
+        let selected = source.addingHighlights(data, selections: [11: true])
+        #expect(selected.includedHighlightClips.map(\.id) == [102, 101, 103, 201])
+        #expect(selected.recapInput(revisions: [:]).highlightPersonIds == [11])
+
+        let filtered = try share(.init(omitted: [1], showsNames: true)).addingHighlights(data, selections: [11: true])
+        #expect(filtered.includedHighlightClips.map(\.id) == [101, 201])
+        #expect(!filtered.recapInput(revisions: [:]).includesShowHighlights)
     }
 
-    @Test("Only clips of the performance's own videos that haven't failed are offered")
-    func clipsOfAttachedVideosOnly() throws {
-        let share = try share(clips: [99: [Self.clip(id: 201, videoId: 99)], 70: [Self.clip(id: 202, videoId: 70)]]) { source in
-            source.performances[11] = [MediaRefDTO(id: 70, mediaKind: 1, status: 2)]
-        }
-        #expect(share.routines.flatMap(\.performances).allSatisfy { $0.clips.isEmpty })
-    }
-
-    @Test("A ticked clip's poster is offered as the preview picture after the photos and videos, and goes as previewClipId")
+    @Test("A cover clip must have a poster and be in an included set")
     func clipPreview() throws {
-        let clips: [Int: [[String: Any]]] = [60: Self.groupClips[60]! + [Self.clip(id: 104, thumbUrl: "")]]
-        let share = try share(.init(preview: .clip(102)), clips: clips)
-        #expect(share.previewChoices.map(\.id) == [.media(50), .media(60), .media(61), .media(70), .clip(101), .clip(102)])
-        #expect(share.previewChoices.last?.thumbUrl == "/api/photo/60/clip/102/1000")
-        #expect(share.preview == .clip(102))
-        let input = share.recapInput(revisions: [:])
-        #expect(input.previewClipId == 102)
-        #expect(input.previewMediaId == 0)
-
-        let photo = try self.share(clips: clips).recapInput(revisions: [:])
-        #expect(photo.previewMediaId == 50)
-        #expect(photo.previewClipId == 0)
-
-        let unticked = try self.share(
-            .init(unpickedClips: [.init(performanceId: 10, clipId: 102)], preview: .clip(102)),
-            clips: clips
-        )
-        #expect(unticked.preview == .media(50))
-        #expect(unticked.recapInput(revisions: [:]).previewClipId == 0)
-
-        let onlyClips = try self.share(.init(unpicked: [50, 60, 61, 70]), clips: clips)
-        #expect(onlyClips.preview == .clip(101))
+        let source = try share(.init(preview: .clip(102)))
+        let data = try highlights()
+        let share = source.addingHighlights(data, selections: [:])
+        #expect(share.previewChoices.map(\.id) == [.media(50), .media(60), .media(61), .media(70), .clip(102), .clip(101)])
+        #expect(share.previewChoices.last?.thumbUrl == "/api/photo/60/clip/101/1000")
+        #expect(share.recapInput(revisions: [:]).previewClipId == 102)
+        #expect(source.addingHighlights(data, selections: [0: false]).preview == .media(50))
     }
 
-    @Test("A clip of a video still processing is ticked but can't be the preview")
-    func clipOfProcessingVideo() throws {
-        let share = try share(.init(preview: .clip(101)), clips: Self.groupClips) { source in
-            source.performances[10] = [MediaRefDTO(id: 60, mediaKind: 1, status: 1), MediaRefDTO(id: 61, mediaKind: 0, status: 0)]
-        }
-        #expect(share.routines[0].performances[0].clips.map(\.id) == [101, 102])
-        #expect(!share.previewChoices.contains { $0.id == .clip(101) })
-        #expect(share.preview == .media(50))
-    }
-
-    @Test("The share sheet asks for the clips of each performance's videos, once each, skipping failed ones")
-    func clipVideoIds() throws {
-        var source = CompetitionShare.MediaSource(try response())
-        source.performances[12] = [MediaRefDTO(id: 60, mediaKind: 1, status: 0), MediaRefDTO(id: 80, mediaKind: 1, status: 2), MediaRefDTO(id: 81, mediaKind: 1, status: 1)]
-        #expect(source.clipVideoIds == [60, 81])
-    }
-
-    @Test("The create request encodes clip ids per performance and the clip preview")
-    func encodesClips() throws {
-        let share = try share(.init(preview: .clip(101)), clips: Self.groupClips)
-        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(share.recapInput(revisions: [:]))) as? [String: Any]
-        #expect(json?["previewClipId"] as? Int == 101)
+    @Test("The recap wire request carries selected sets, privacy flags and the clip cover")
+    func encodesHighlights() throws {
+        let data = try highlights()
+        let share = try share(.init(showsNames: true, preview: .clip(201)))
+            .addingHighlights(data, selections: [0: false, 11: true])
+        let input = share.recapInput(revisions: [:], showsPortraits: true, allowsDownloads: true)
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(input)) as? [String: Any]
+        #expect(json?["includesShowHighlights"] as? Bool == false)
+        #expect(json?["highlightPersonIds"] as? [Int] == [11])
+        #expect(json?["previewClipId"] as? Int == 201)
         #expect(json?["previewMediaId"] as? Int == 0)
-        let routines = json?["routines"] as? [[String: Any]]
-        let performance = (routines?.first?["performances"] as? [[String: Any]])?.first
-        #expect(performance?["clipIds"] as? [Int] == [101, 102])
+        #expect(json?["showsNames"] as? Bool == true)
+        #expect(json?["showsPortraits"] as? Bool == true)
+        #expect(json?["allowsDownloads"] as? Bool == true)
+
+        let hidden = try self.share(.init(preview: .clip(201))).addingHighlights(data, selections: [11: true])
+        let hiddenInput = hidden.recapInput(revisions: [:], showsPortraits: true)
+        #expect(hiddenInput.previewClipId == 0)
+        #expect(hiddenInput.highlightPersonIds.isEmpty)
+        #expect(!hiddenInput.showsPortraits)
+        #expect(!hiddenInput.allowsDownloads)
     }
 
     @Test("Every photo and video is ticked by default, the event's first; a failed one isn't offered")

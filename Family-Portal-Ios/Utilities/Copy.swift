@@ -392,14 +392,37 @@ nonisolated enum Copy {
             static func videoLabel(_ n: Int, _ place: String) -> String { "Video \(n), \(place)" }
             static func photoCount(_ n: Int) -> String { n == 1 ? "1 photo" : "\(n) photos" }
             static func videoCount(_ n: Int) -> String { n == 1 ? "1 video" : "\(n) videos" }
-            static func clipsIn(_ place: String) -> String { "Clips, \(place)" }
-            static func clipsInLink(_ n: Int) -> String {
-                n == 1 ? "1 clip goes out with the link, under Highlights." : "\(n) clips go out with the link, under Highlights."
+            static let highlightsTitle = "Highlights in the link"
+            static let loadingHighlights = "Loading highlights…"
+            static let highlightsFailed = "Couldn’t load this event’s highlights."
+            static func highlightsOutsideRoutines(_ count: String) -> String {
+                "\(count) · Includes clips from routines left out of this recap"
             }
+            static let showPortraits = "Show cast profile photos"
+            static let allowDownloads = "Allow media downloads"
+            static let downloadsEnabled = "Downloads enabled"
+            static let downloadsNote = "Anyone with this link can save the shared photos, videos, and clips."
             static let stillUploading = "Still uploading"
             static let previewTitle = "Preview picture"
             static let previewNote = "Shown with the event name when the link is posted on social media."
             static let noImage = "No image"
+        }
+    }
+
+    enum highlights {
+        static let title = "Highlights"
+        static let loadFailed = "Couldn’t load highlights."
+        static let edit = "Edit highlights"
+        static let empty = "No clips selected."
+        static let add = "Add clips"
+        static let useCast = "Start with the cast’s highlights"
+        static let reload = "Reload highlights"
+        static let changed = "Someone else changed these highlights after you opened them. Reload to see their changes."
+        static let previous = "Previous clip"
+        static let next = "Next clip"
+
+        static func name(personId: Int, name: String, eventWord: String) -> String {
+            personId == 0 ? "The \(eventWord.lowercased())’s highlights" : "\(name)’s highlights"
         }
     }
 

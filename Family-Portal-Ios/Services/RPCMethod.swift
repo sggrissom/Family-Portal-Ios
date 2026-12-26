@@ -150,6 +150,8 @@ nonisolated enum RPCMethod: String, Sendable, CaseIterable {
 
     case setAppearancePhotos = "SetAppearancePhotos"
     case setEventPhotos = "SetEventPhotos"
+    case getEventHighlights = "GetEventHighlights"
+    case setHighlights = "SetHighlights"
 
     // MARK: - Activities: recap links (backend/recap_links.go)
 
