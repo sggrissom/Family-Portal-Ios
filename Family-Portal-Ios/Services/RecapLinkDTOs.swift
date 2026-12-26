@@ -17,8 +17,6 @@ nonisolated struct RecapPerformanceInputDTO: Encodable, Sendable, Equatable {
     let results: [RecapResultDTO]
     /// The performance's photos and videos the sender left ticked. Each must be attached to it on the server, and not failed.
     var mediaIds: [Int] = []
-    /// The clips of the performance's videos the sender left ticked, apart from whether each whole video goes.
-    var clipIds: [Int] = []
 }
 
 nonisolated struct RecapRoutineInputDTO: Encodable, Sendable, Equatable {
@@ -40,9 +38,15 @@ nonisolated struct RecapInputDTO: Encodable, Sendable, Equatable {
     var mediaIds: [Int] = []
     /// The picture shown when the link is posted: one of the ticked photos or ready videos, or 0 for no image.
     var previewMediaId: Int = 0
-    /// Instead of `previewMediaId`: one of the ticked clips, whose poster becomes the preview. 0 for none.
+    /// Instead of `previewMediaId`: a clip in the chosen highlights, whose poster becomes the preview.
     var previewClipId: Int = 0
     var introduction: String?
+    var showsNames = false
+    var isSnapshot = false
+    var includesShowHighlights = false
+    var highlightPersonIds: [Int] = []
+    var showsPortraits = false
+    var allowsDownloads = false
 }
 
 nonisolated struct CreateRecapLinkRequestDTO: Encodable, Sendable {
@@ -60,6 +64,7 @@ nonisolated struct RecapLinkDTO: Decodable, Sendable, Identifiable, Equatable {
     let canRevoke: Bool
     let routineCount: Int
     @OrZero var snapshotLabel: String
+    @OrZero var allowsDownloads: Bool
 }
 
 nonisolated struct CreateRecapLinkResponseDTO: Decodable, Sendable {

@@ -38,7 +38,6 @@ struct CompetitionShare: Equatable {
         let matchup: String?
         let results: [Result]
         var media: [Media] = []
-        var clips: [Clip] = []
     }
 
     /// A photo or video a recap link can carry. Ticked unless the sender unticked it; one the server doesn't have yet is listed but can't go.
@@ -51,22 +50,13 @@ struct CompetitionShare: Equatable {
         let included: Bool
     }
 
-    /// A clip of one of the performance's videos. Ticked unless the sender unticked it, apart from whether its whole video goes.
-    struct Clip: Identifiable, Equatable {
+    struct HighlightChoice: Equatable, Identifiable {
         let id: Int
-        let videoId: Int
-        let thumbUrl: String
-        let label: String
-        let lengthMs: Int
-        /// Its video is ready, so its poster can be the preview picture.
-        let isReady: Bool
+        let name: String
+        let clips: [VideoClipDTO]
         let included: Bool
-    }
+        let includesOmittedRoutines: Bool
 
-    /// A clip the sender unticked, on the performance it was listed under.
-    nonisolated struct ClipPick: Hashable {
-        let performanceId: Int
-        let clipId: Int
     }
 
     /// The preview picture the sender chose for the link.
@@ -92,15 +82,8 @@ struct CompetitionShare: Equatable {
         var eventPhotoIds: [Int] = []
         var event: [MediaRefDTO] = []
         var performances: [Int: [MediaRefDTO]] = [:]
-        /// Clips by video id, for the videos on the performances.
-        var clips: [Int: [VideoClipDTO]] = [:]
 
         init() {}
-
-        /// The performances' videos whose clips the sheet offers.
-        var clipVideoIds: [Int] {
-            Set(performances.values.flatMap { $0 }.filter { $0.mediaKind == MediaKind.video.rawValue && $0.status != 2 }.map(\.id)).sorted()
-        }
 
         init(_ response: GetEventDetailResponseDTO) {
             eventPhotoIds = response.photoIds
@@ -119,6 +102,7 @@ struct CompetitionShare: Equatable {
         let roster: String?
         let summary: String?
         let performances: [Performance]
+        var personIds: [Int] = []
     }
 
     nonisolated struct Options: Equatable {
@@ -127,7 +111,6 @@ struct CompetitionShare: Equatable {
         var isSnapshot = false
         /// Media ids the sender unticked; everything else goes.
         var unpicked: Set<Int> = []
-        var unpickedClips: Set<ClipPick> = []
         var preview: PreviewChoice = .automatic
     }
 
@@ -141,6 +124,13 @@ struct CompetitionShare: Equatable {
     /// The event's own photos and videos, shown above the routines.
     var media: [Media] = []
     var previewChoice: PreviewChoice = .automatic
+    var showsNames = false
+    var highlightChoices: [HighlightChoice] = []
+
+    var includedHighlightClips: [VideoClipDTO] {
+        var seen = Set<Int>()
+        return highlightChoices.filter(\.included).flatMap(\.clips).filter { seen.insert($0.id).inserted }
+    }
 
     /// Ticked photos and ready videos in link order, the event's then each performance's, then the posters of ticked clips of ready videos.
     var previewChoices: [PreviewOption] {
@@ -148,8 +138,8 @@ struct CompetitionShare: Equatable {
         let media = (media + performances.flatMap(\.media))
             .filter { $0.included && $0.isReady }
             .map { PreviewOption(id: .media($0.id), isPhoto: $0.kind == .photo) }
-        let clips = performances.flatMap(\.clips)
-            .filter { $0.included && $0.isReady && !$0.thumbUrl.isEmpty }
+        let clips = includedHighlightClips
+            .filter { !$0.thumbUrl.isEmpty }
             .map { PreviewOption(id: .clip($0.id), isPhoto: false, thumbUrl: $0.thumbUrl) }
         return media + clips
     }
@@ -167,9 +157,28 @@ struct CompetitionShare: Equatable {
         }
     }
 
-    /// How many clips the link will carry.
-    var clipCount: Int {
-        routines.flatMap(\.performances).flatMap(\.clips).filter(\.included).count
+    /// Match the published recap: the event's set follows the included routines.
+    /// A named person's set can include other routines, with an explicit opt-in.
+    func addingHighlights(_ data: EventHighlightsDTO?, selections: [Int: Bool]) -> Self {
+        var share = self
+        let people = Set(routines.flatMap(\.personIds))
+        let videos = Set(routines.flatMap(\.performances).flatMap(\.media).filter { $0.kind == .video }.map(\.id))
+        share.highlightChoices = (data?.sets ?? []).compactMap { set in
+            guard set.personId == 0 || (showsNames && people.contains(set.personId)) else { return nil }
+            let playable = set.clips.filter { !$0.unplayable }
+            let onIncludedRoutines = playable.filter { videos.contains($0.sourceImageId) }
+            let clips = set.personId == 0 ? onIncludedRoutines : playable
+            guard !clips.isEmpty else { return nil }
+            let includesOmittedRoutines = clips.count > onIncludedRoutines.count
+            return HighlightChoice(
+                id: set.personId,
+                name: set.name,
+                clips: clips,
+                included: selections[set.personId] ?? !includesOmittedRoutines,
+                includesOmittedRoutines: includesOmittedRoutines
+            )
+        }
+        return share
     }
 
     var text: String {
@@ -252,22 +261,18 @@ extension CompetitionShare {
                             when: spansDays ? ActivityDateText.occurred(detail.appearance, at: detail.event) : nil,
                             matchup: matchup.isRecorded ? matchup.parts.joined(separator: " · ") : nil,
                             results: detail.results.map { Self.result($0, people: people, showsNames: options.showsNames) },
-                            media: Self.mediaChoices(detail.photoIds, server: media.performances[detail.id] ?? [], unpicked: options.unpicked),
-                            clips: Self.clipChoices(
-                                performanceId: detail.id,
-                                server: media.performances[detail.id] ?? [],
-                                clips: media.clips,
-                                unpicked: options.unpickedClips
-                            )
+                            media: Self.mediaChoices(detail.photoIds, server: media.performances[detail.id] ?? [], unpicked: options.unpicked)
                         )
-                    }
+                    },
+                    personIds: rosters[routine.entryId] ?? []
                 )
             },
             snapshotLabel: options.isSnapshot
                 ? Copy.share.asOf(today.formatted(date: .abbreviated, time: .omitted))
                 : nil,
             media: Self.mediaChoices(media.eventPhotoIds, server: media.event, unpicked: options.unpicked),
-            previewChoice: options.preview
+            previewChoice: options.preview,
+            showsNames: options.showsNames
         )
     }
 
@@ -288,25 +293,6 @@ extension CompetitionShare {
                 included: !unpicked.contains(id)
             )
         }
-    }
-
-    /// The clips of the performance's videos as the server lists them; a failed video's and an unplayable clip aren't offered.
-    private static func clipChoices(performanceId: Int, server: [MediaRefDTO], clips: [Int: [VideoClipDTO]], unpicked: Set<ClipPick>) -> [Clip] {
-        server
-            .filter { $0.mediaKind == MediaKind.video.rawValue && $0.status != 2 }
-            .flatMap { video in
-                (clips[video.id] ?? []).filter { !$0.unplayable }.map { clip in
-                    Clip(
-                        id: clip.id,
-                        videoId: video.id,
-                        thumbUrl: clip.thumbUrl,
-                        label: clip.label,
-                        lengthMs: ClipTimes.length(clip.bounds),
-                        isReady: video.status == 0,
-                        included: !unpicked.contains(ClipPick(performanceId: performanceId, clipId: clip.id))
-                    )
-                }
-            }
     }
 
     private static func result(_ result: ActivityResultDTO, people: ActivityPeople, showsNames: Bool) -> Result {
@@ -334,7 +320,10 @@ extension CompetitionShare {
 extension CompetitionShare {
 
     /// The recap as a hosted link stores it, matching the web's fields. `revisions` are the server's, by performance id: the server refuses a performance whose revision has moved on, and keeps neither ids nor revisions.
-    func recapInput(revisions: [Int: Int], introduction: String? = nil) -> RecapInputDTO {
+    func recapInput(
+        revisions: [Int: Int], introduction: String? = nil,
+        showsPortraits: Bool = false, allowsDownloads: Bool = false
+    ) -> RecapInputDTO {
         RecapInputDTO(
             eventName: eventName,
             subtitle: [seasonName.isEmpty ? nil : seasonName, dates].compactMap { $0 }.joined(separator: " · "),
@@ -356,8 +345,7 @@ extension CompetitionShare {
                             results: performance.results.map {
                                 RecapResultDTO(kind: $0.kind?.rawValue ?? "", text: $0.text, detail: $0.detail ?? "")
                             },
-                            mediaIds: Self.includedIds(performance.media),
-                            clipIds: performance.clips.filter(\.included).map(\.id)
+                            mediaIds: Self.includedIds(performance.media)
                         )
                     }
                 )
@@ -365,7 +353,13 @@ extension CompetitionShare {
             mediaIds: Self.includedIds(media),
             previewMediaId: previewIds.media,
             previewClipId: previewIds.clip,
-            introduction: introduction
+            introduction: introduction,
+            showsNames: showsNames,
+            isSnapshot: snapshotLabel != nil,
+            includesShowHighlights: highlightChoices.contains { $0.id == 0 && $0.included },
+            highlightPersonIds: showsNames ? highlightChoices.filter { $0.id != 0 && $0.included }.map(\.id) : [],
+            showsPortraits: showsNames && showsPortraits,
+            allowsDownloads: allowsDownloads
         )
     }
 

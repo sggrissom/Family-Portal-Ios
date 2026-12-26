@@ -27,12 +27,21 @@ struct RecapLinksSection: View {
     @State private var copied = false
     @State private var error: String?
     @State private var revoking: Int?
+    @State private var highlights: EventHighlightsDTO?
+    @State private var highlightsError: String?
+    @State private var highlightSelections: [Int: Bool] = [:]
+    @State private var showsPortraits = false
+    @State private var allowsDownloads = false
 
     private typealias Strings = Copy.share.recapLink
 
     private var publicIntroduction: String? {
         let text = String(introduction.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
         return text.isEmpty ? nil : text
+    }
+
+    private var recap: CompetitionShare {
+        share.addingHighlights(highlights, selections: highlightSelections)
     }
 
     var body: some View {
@@ -43,9 +52,13 @@ struct RecapLinksSection: View {
                 Text(blocker)
                     .foregroundStyle(.secondary)
             } else if confirming {
-                Text(Strings.confirm(included, showsNames: share.routines.contains { $0.roster != nil }, lasts: lasts))
+                Text(Strings.confirm(included, showsNames: recap.showsNames, lasts: lasts))
                 if let publicIntroduction {
                     Text(publicIntroduction)
+                }
+                if allowsDownloads {
+                    Text(Strings.downloadsNote)
+                        .font(.footnote)
                 }
                 Button {
                     Task { await publish() }
@@ -58,12 +71,22 @@ struct RecapLinksSection: View {
                         }
                     }
                 }
-                .disabled(publishing || share.routines.isEmpty)
+                .disabled(publishing || highlights == nil || recap.routines.isEmpty)
                 Button(Strings.cancel, role: .cancel) { confirming = false }
                     .disabled(publishing)
             } else {
                 TextField("Introduction for link recipients (optional)", text: $introduction, axis: .vertical)
+                highlightRows
                 mediaRows
+                if recap.showsNames {
+                    Toggle(Strings.showPortraits, isOn: $showsPortraits)
+                }
+                Toggle(Strings.allowDownloads, isOn: $allowsDownloads)
+                if allowsDownloads {
+                    Text(Strings.downloadsNote)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Picker(Strings.lasts, selection: $expiresInDays) {
                     ForEach(Strings.expiryOptions, id: \.days) { option in
                         Text(option.label).tag(option.days)
@@ -75,7 +98,7 @@ struct RecapLinksSection: View {
                 } label: {
                     Label(Strings.create, systemImage: "link")
                 }
-                .disabled(share.routines.isEmpty)
+                .disabled(highlights == nil || recap.routines.isEmpty)
             }
 
             if let error {
@@ -91,6 +114,10 @@ struct RecapLinksSection: View {
             }
         }
         .task(id: context.eventId) { await load() }
+        .task(id: context.blocker) {
+            guard context.blocker == nil else { return }
+            await loadHighlights()
+        }
 
         if loadError != nil || !links.isEmpty {
             Section(Strings.existing) {
@@ -110,29 +137,56 @@ struct RecapLinksSection: View {
         let id: Int
         let title: String
         let media: [CompetitionShare.Media]
-        var clips: [CompetitionShare.Clip] = []
     }
 
     private var mediaGroups: [MediaGroup] {
-        let event = MediaGroup(id: 0, title: share.eventName, media: share.media)
-        let performances = share.routines.flatMap { routine in
+        let event = MediaGroup(id: 0, title: recap.eventName, media: recap.media)
+        let performances = recap.routines.flatMap { routine in
             routine.performances.map { performance in
                 MediaGroup(
                     id: performance.id,
                     title: [routine.name, performance.when, performance.matchup].compactMap { $0 }.joined(separator: " · "),
-                    media: performance.media,
-                    clips: performance.clips
+                    media: performance.media
                 )
             }
         }
-        return ([event] + performances).filter { !$0.media.isEmpty || !$0.clips.isEmpty }
+        return ([event] + performances).filter { !$0.media.isEmpty }
+    }
+
+    @ViewBuilder
+    private var highlightRows: some View {
+        if let highlightsError {
+            Text(highlightsError)
+                .foregroundStyle(.secondary)
+            Button(Copy.video.tryAgain) { Task { await loadHighlights() } }
+        } else if highlights == nil {
+            ProgressView(Strings.loadingHighlights)
+        } else if !recap.highlightChoices.isEmpty {
+            Text(Strings.highlightsTitle)
+                .font(.subheadline.weight(.semibold))
+            ForEach(recap.highlightChoices) { choice in
+                Toggle(isOn: Binding(
+                    get: { highlightSelections[choice.id] ?? choice.included },
+                    set: { highlightSelections[choice.id] = $0 }
+                )) {
+                    VStack(alignment: .leading) {
+                        Text(Copy.highlights.name(personId: choice.id, name: choice.name, eventWord: labels.event))
+                        Text(choice.includesOmittedRoutines
+                             ? Strings.highlightsOutsideRoutines(ClipTimes.countText(choice.clips.count))
+                             : ClipTimes.countText(choice.clips.count))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder
     private var mediaRows: some View {
         let groups = mediaGroups
         if !groups.isEmpty {
-            let hasVideos = groups.contains { !$0.clips.isEmpty || $0.media.contains { $0.kind == .video } }
+            let hasVideos = groups.contains { $0.media.contains { $0.kind == .video } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(hasVideos ? Strings.mediaTitleWithVideos : Strings.mediaTitle)
                     .font(.subheadline.weight(.semibold))
@@ -144,67 +198,48 @@ struct RecapLinksSection: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(group.title)
                         .font(.subheadline)
-                    if !group.media.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(group.media) { item in
-                                    mediaTile(item, label: label(item, in: group))
-                                }
-                            }
-                        }
-                    }
-                }
-                if !group.clips.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(group.clips) { clip in
-                            clipRow(clip, performanceId: group.id)
-                        }
-                    }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(Strings.clipsIn(group.title))
-                }
-            }
-            if share.clipCount > 0 {
-                Text(Strings.clipsInLink(share.clipCount))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            let choices = share.previewChoices
-            if !choices.isEmpty {
-                let choiceLabels = Dictionary(
-                    groups.flatMap { group in
-                        group.media.map { (CompetitionShare.PreviewChoice.media($0.id), label($0, in: group)) }
-                            + group.clips.map { (CompetitionShare.PreviewChoice.clip($0.id), $0.label) }
-                    },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(Strings.previewTitle)
-                        .font(.subheadline.weight(.semibold))
-                    Text(Strings.previewNote)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            previewTile(selected: share.preview == nil, label: Strings.noImage) {
-                                options.preview = .noImage
-                            } content: {
-                                Text(Strings.noImage)
-                                    .font(.caption)
-                                    .multilineTextAlignment(.center)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .background(Color.secondary.opacity(0.12))
+                            ForEach(group.media) { item in
+                                mediaTile(item, label: label(item, in: group))
                             }
-                            ForEach(choices) { item in
-                                previewTile(selected: share.preview == item.id, label: choiceLabels[item.id] ?? "") {
-                                    options.preview = item.id
-                                } content: {
-                                    if case .media(let id) = item.id {
-                                        thumbnail(id)
-                                    } else {
-                                        ClipThumbnail(link: item.thumbUrl, width: 72, height: 72)
-                                    }
+                        }
+                    }
+                }
+            }
+        }
+        if !recap.previewChoices.isEmpty {
+            let labels = Dictionary(
+                groups.flatMap { group in
+                    group.media.map { (CompetitionShare.PreviewChoice.media($0.id), label($0, in: group)) }
+                } + recap.includedHighlightClips.map { (.clip($0.id), $0.label) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Strings.previewTitle)
+                    .font(.subheadline.weight(.semibold))
+                Text(Strings.previewNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        previewTile(selected: recap.preview == nil, label: Strings.noImage) {
+                            options.preview = .noImage
+                        } content: {
+                            Text(Strings.noImage)
+                                .font(.caption)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(Color.secondary.opacity(0.12))
+                        }
+                        ForEach(recap.previewChoices) { item in
+                            previewTile(selected: recap.preview == item.id, label: labels[item.id] ?? "") {
+                                options.preview = item.id
+                            } content: {
+                                if case .media(let id) = item.id {
+                                    thumbnail(id)
+                                } else {
+                                    ClipThumbnail(link: item.thumbUrl, width: 72, height: 72)
                                 }
                             }
                         }
@@ -262,37 +297,6 @@ struct RecapLinksSection: View {
         .accessibilityAddTraits(item.included ? .isSelected : [])
     }
 
-    private func clipRow(_ clip: CompetitionShare.Clip, performanceId: Int) -> some View {
-        let pick = CompetitionShare.ClipPick(performanceId: performanceId, clipId: clip.id)
-        return Button {
-            if options.unpickedClips.contains(pick) {
-                options.unpickedClips.remove(pick)
-            } else {
-                options.unpickedClips.insert(pick)
-            }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: clip.included ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(clip.included ? Color.accentColor : Color.secondary)
-                ClipThumbnail(link: clip.thumbUrl)
-                Text(clip.label)
-                    .font(.subheadline)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                Text(VideoDuration.format(milliseconds: clip.lengthMs))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(clip.label)
-        .accessibilityAddTraits(clip.included ? .isSelected : [])
-    }
-
     private func previewTile<Content: View>(
         selected: Bool,
         label: String,
@@ -315,13 +319,14 @@ struct RecapLinksSection: View {
 
     /// "2 routines, 1 video, 2 clips and 3 photos", counting only what's ticked.
     private var included: String {
-        let picked = (share.media + share.routines.flatMap(\.performances).flatMap(\.media)).filter(\.included)
+        let picked = (recap.media + recap.routines.flatMap(\.performances).flatMap(\.media)).filter(\.included)
         let videos = picked.filter { $0.kind == .video }.count
         let photos = picked.count - videos
+        let clipCount = recap.includedHighlightClips.count
         let parts = [
-            count(share.routines.count),
+            count(recap.routines.count),
             videos > 0 ? Strings.videoCount(videos) : nil,
-            share.clipCount > 0 ? ClipTimes.countText(share.clipCount) : nil,
+            clipCount > 0 ? ClipTimes.countText(clipCount) : nil,
             photos > 0 ? Strings.photoCount(photos) : nil,
         ].compactMap { $0 }
         guard parts.count > 1 else { return parts[0] }
@@ -380,7 +385,10 @@ struct RecapLinksSection: View {
         let expiry = link.expired
             ? Strings.expired
             : link.expiresAt.map { Strings.expires(day($0)) } ?? Strings.noExpiry
-        return [count(link.routineCount), link.snapshotLabel.isEmpty ? nil : link.snapshotLabel, expiry]
+        return [
+            count(link.routineCount), link.snapshotLabel.isEmpty ? nil : link.snapshotLabel,
+            link.allowsDownloads ? Strings.downloadsEnabled : nil, expiry,
+        ]
             .compactMap { $0 }
             .joined(separator: " · ")
     }
@@ -399,8 +407,19 @@ struct RecapLinksSection: View {
         }
     }
 
+    private func loadHighlights() async {
+        highlightsError = nil
+        do {
+            let data = try await service.eventHighlights(eventId: context.eventId)
+            guard !Task.isCancelled else { return }
+            highlights = data
+        } catch {
+            if !Task.isCancelled { highlightsError = Strings.highlightsFailed }
+        }
+    }
+
     private func publish() async {
-        guard !publishing else { return }
+        guard !publishing, highlights != nil, context.blocker == nil, !recap.routines.isEmpty else { return }
         publishing = true
         error = nil
         defer { publishing = false }
@@ -408,7 +427,10 @@ struct RecapLinksSection: View {
             let response = try await service.createRecapLink(
                 eventId: context.eventId,
                 expiresInDays: expiresInDays,
-                recap: share.recapInput(revisions: context.revisions, introduction: publicIntroduction)
+                recap: recap.recapInput(
+                    revisions: context.revisions, introduction: publicIntroduction,
+                    showsPortraits: showsPortraits, allowsDownloads: allowsDownloads
+                )
             )
             created = URL(string: response.url)
             copied = false

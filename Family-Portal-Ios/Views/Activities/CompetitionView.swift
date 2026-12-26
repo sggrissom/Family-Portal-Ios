@@ -326,6 +326,13 @@ struct CompetitionView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
+            if !response.appearances.isEmpty {
+                EventHighlightsSection(
+                    eventId: eventId, eventWord: labels.event,
+                    editable: editable, refreshedAt: state.fetchedAt
+                )
+            }
+
             ForEach(cards(appearances)) { card in
                 routineCard(card, labels: labels, noncompetitive: noncompetitive, people: people, localById: localById)
             }

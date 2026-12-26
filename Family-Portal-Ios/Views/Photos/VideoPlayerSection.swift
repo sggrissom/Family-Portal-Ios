@@ -39,6 +39,7 @@ final class VideoPlayerModel {
     private(set) var clip: ClipBounds?
     /// At the clip's end, start it over instead of stopping.
     var loop = false
+    var onClipEnd: (() -> Void)?
     private(set) var isPlaying = false
 
     /// The line to draw over the video, when captions are on and someone is speaking.
@@ -54,6 +55,7 @@ final class VideoPlayerModel {
     private var wasPlaying = false
     private var resume: (seconds: Double, playing: Bool)?
     private var handlingFailure = false
+    private var released = false
     private var statusTask: Task<Void, Never>?
     private var timeObserver: Any?
     private var failureObserver: NSObjectProtocol?
@@ -76,6 +78,7 @@ final class VideoPlayerModel {
 
     /// Fetches the links, and keeps asking while the video is still processing. Called from the view's `.task`, so leaving the page stops the asking.
     func load(isConnected: Bool) async {
+        released = false
         guard isConnected else {
             if player == nil { phase = .offline }
             return
@@ -87,6 +90,7 @@ final class VideoPlayerModel {
                 phase = .unavailable
                 return
             }
+            guard !Task.isCancelled else { return }
             await apply(fresh)
             guard phase == .processing else {
                 if phase == .ready { await loadTranscript() }
@@ -104,6 +108,21 @@ final class VideoPlayerModel {
 
     func stop() {
         player?.pause()
+    }
+
+    /// A playlist may discard this model between clips, including while a video is loading.
+    func releasePlayer() {
+        released = true
+        onClipEnd = nil
+        stop()
+        statusTask?.cancel()
+        if let timeObserver { player?.removeTimeObserver(timeObserver) }
+        if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) }
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        timeObserver = nil
+        failureObserver = nil
+        endObserver = nil
+        player = nil
     }
 
     /// From a transcript line: there, and playing. Inside a clip, a line outside it plays from the clip's start.
@@ -194,6 +213,7 @@ final class VideoPlayerModel {
         } else {
             position = Double(clip.endMs) / 1000
             isPlaying = false
+            onClipEnd?()
         }
     }
 
@@ -244,6 +264,7 @@ final class VideoPlayerModel {
 
     private func start(_ link: String) async {
         let baseURL = await apiClient.getBaseURL()
+        guard !Task.isCancelled, !released else { return }
         guard let url = APIClient.mediaURL(link, baseURL: baseURL) else {
             phase = .unavailable
             return
@@ -341,11 +362,12 @@ final class VideoPlayerModel {
 
     /// Renews a lapsed or refused link and resumes; otherwise says what went wrong.
     private func failed(isNetworkError: Bool) async {
-        guard !handlingFailure, let playback else { return }
+        guard !handlingFailure, player != nil, let playback else { return }
         handlingFailure = true
         defer { handlingFailure = false }
 
         let probe = await apiClient.probeMedia(playback.playbackUrl)
+        guard player != nil else { return }
         let problem = VideoPlayback.classify(
             isNetworkError: isNetworkError,
             probeStatus: probe,
@@ -725,5 +747,56 @@ private struct VideoTranscriptView: View {
             }
         }
         .padding(.top, 8)
+    }
+}
+
+struct HighlightClipPlayer: View {
+    let clip: VideoClipDTO
+    let onEnd: () -> Void
+
+    @Environment(NetworkMonitor.self) private var network
+    @State private var model: VideoPlayerModel
+
+    init(clip: VideoClipDTO, onEnd: @escaping () -> Void) {
+        self.clip = clip
+        self.onEnd = onEnd
+        _model = State(initialValue: VideoPlayerModel(photoId: clip.sourceImageId))
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if let player = model.player, model.phase == .ready || model.phase == .stopped {
+                VideoPlayerController(player: player, caption: nil, showsControls: false)
+                    .aspectRatio(model.aspectRatio ?? 16 / 9, contentMode: .fit)
+                    .frame(maxHeight: 450)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                ClipControls(model: model, clip: clip.bounds)
+            }
+            switch model.phase {
+            case .ready:
+                EmptyView()
+            case .loading:
+                ProgressView()
+            case .processing:
+                ProgressView(Copy.video.processingTitle)
+            case .offline:
+                Text(Copy.video.offlineBody).foregroundStyle(.secondary)
+            case .failed(let reason):
+                Text(reason.isEmpty ? Copy.video.failedFallback : reason)
+            case .unsupported:
+                Text(Copy.video.unsupportedTitle)
+            case .stopped, .unavailable:
+                Text(model.phase == .stopped ? Copy.video.stoppedTitle : Copy.video.unavailableTitle)
+                Button(Copy.video.tryAgain) { Task { await model.retry() } }
+                    .buttonStyle(.bordered)
+                    .disabled(!network.isConnected)
+            }
+        }
+        .task(id: network.isConnected) {
+            model.onClipEnd = onEnd
+            if model.player == nil { model.setClip(clip.bounds, play: true) }
+            await model.load(isConnected: network.isConnected)
+        }
+        .onDisappear { model.releasePlayer() }
     }
 }
