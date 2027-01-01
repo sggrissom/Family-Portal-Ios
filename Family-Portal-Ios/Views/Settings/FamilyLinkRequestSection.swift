@@ -13,8 +13,8 @@ final class FamilyLinkRequests {
 
     private let service: FamilyLinkService
 
-    init(service: FamilyLinkService = FamilyLinkService()) {
-        self.service = service
+    init(service: FamilyLinkService? = nil) {
+        self.service = service ?? FamilyLinkService()
     }
 
     /// Only an admin of the receiving household can answer.

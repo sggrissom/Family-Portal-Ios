@@ -15,8 +15,8 @@ final class PeopleModel {
 
     private let service: FamilyGroupService
 
-    init(service: FamilyGroupService = FamilyGroupService()) {
-        self.service = service
+    init(service: FamilyGroupService? = nil) {
+        self.service = service ?? FamilyGroupService()
     }
 
     /// The household being chosen for, while moving.
