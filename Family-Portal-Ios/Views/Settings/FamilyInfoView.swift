@@ -21,6 +21,8 @@ struct FamilyInfoView: View {
         let message: String
     }
 
+    @State private var linkRequests = FamilyLinkRequests()
+
     private let membership = FamilyMembershipService()
 
     private var trimmedInviteCode: String {
@@ -49,6 +51,10 @@ struct FamilyInfoView: View {
                 ForEach(authService.families) { family in
                     familySection(family)
                 }
+            }
+
+            ForEach(linkRequests.answerable(access: authService.access)) { link in
+                FamilyLinkRequestSection(link: link, requests: linkRequests)
             }
 
             joinSection
@@ -171,6 +177,7 @@ struct FamilyInfoView: View {
     private func load() async {
         loadError = await authService.loadFamilyInfo()
         isLoading = false
+        await linkRequests.load()
     }
 
     private func rotate(_ family: FamilyInfoDTO) async {

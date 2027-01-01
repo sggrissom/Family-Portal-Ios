@@ -21,7 +21,13 @@ struct AddPersonView: View {
     @State private var gender: Gender = .other
     @State private var birthday = Date()
     @State private var isPregnancy = false
+    @State private var isExtended: Bool
     @State private var isSaving = false
+
+    /// `isExtended` preselects the group: true only from the extended list, and never changed by the relation stated.
+    init(isExtended: Bool = false) {
+        _isExtended = State(initialValue: isExtended)
+    }
 
     private var anchor: Person? {
         people.first { $0.id == anchorId }
@@ -160,6 +166,15 @@ struct AddPersonView: View {
                              : "Used to calculate ages across the app.")
                     }
                 }
+
+                Section {
+                    Picker(Copy.people.group, selection: $isExtended) {
+                        Text(Copy.people.immediate).tag(false)
+                        Text(Copy.people.extended).tag(true)
+                    }
+                } footer: {
+                    Text(Copy.people.groupHint)
+                }
             }
             .navigationTitle("Add Person")
             .navigationBarTitleDisplayMode(.inline)
@@ -208,7 +223,8 @@ struct AddPersonView: View {
             name: name,
             gender: gender,
             birthday: birthday.localRecordDay(),
-            isPregnancy: isPregnancy
+            isPregnancy: isPregnancy,
+            isExtended: isExtended
         )
         modelContext.insert(person)
 

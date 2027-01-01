@@ -76,7 +76,7 @@ struct AppNavigatorTests {
 
     @Test("Explore's destinations are not borrowed; the account menu's screens are")
     func borrowedRoutes() {
-        for route in [AppRoute.photos, .growth, .history, .chat, .activities, .books, .sameAge(ageMonths: nil, fromRemoteId: 0)] {
+        for route in [AppRoute.photos, .growth, .people, .history, .chat, .activities, .books, .sameAge(ageMonths: nil, fromRemoteId: 0)] {
             #expect(!route.isBorrowed)
         }
         for route in [AppRoute.settings, .tags, .faces] {
