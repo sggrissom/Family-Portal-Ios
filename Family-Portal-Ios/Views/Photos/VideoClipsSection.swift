@@ -636,28 +636,41 @@ private struct ClipEditor: View {
     }
 }
 
-/// Who is in the clip: the web's `ClipPeopleChooser`. The performance's cast first when the video is attached to one, then the rest of the family.
+/// Who is in the clip: the web's `ClipPeopleChooser`. The performance's cast first when the video is attached to one, then the rest of the family, with anyone extended under More family.
 private struct ClipPeopleChooser: View {
     let clips: VideoClipsModel
     let selected: [Int]
 
     var body: some View {
-        let cast = clips.people.filter(\.inCast)
-        let rest = clips.people.filter { !$0.inCast }
         if !clips.people.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text(Copy.clips.people)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
-                if cast.isEmpty {
-                    options(rest)
-                } else {
-                    group(Copy.clips.cast, cast)
-                    if !rest.isEmpty {
-                        group(Copy.clips.restOfFamily, rest)
-                    }
+                FamilyPicker(people: clips.people.map(\.pickable), selected: Set(selected)) { shown in
+                    firstList(choices(shown))
+                } more: { shown in
+                    options(choices(shown))
                 }
+            }
+        }
+    }
+
+    private func choices(_ shown: [PickablePerson<Int>]) -> [ClipPersonChoiceDTO] {
+        shown.compactMap { choice in clips.people.first { $0.id == choice.id } }
+    }
+
+    @ViewBuilder
+    private func firstList(_ people: [ClipPersonChoiceDTO]) -> some View {
+        let cast = people.filter(\.inCast)
+        let rest = people.filter { !$0.inCast }
+        if cast.isEmpty {
+            options(rest)
+        } else {
+            group(Copy.clips.cast, cast)
+            if !rest.isEmpty {
+                group(Copy.clips.restOfFamily, rest)
             }
         }
     }

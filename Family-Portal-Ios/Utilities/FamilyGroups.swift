@@ -145,7 +145,7 @@ enum FamilyGroups {
             : olderTitle
     }
 
-    /// The order people appear in a chip row — `chipOrder` in familyGroups.ts. The youngest generation first (the children are who a family logs), then each generation above, then the unlinked; due dates are left out, since nothing is recorded *for* a pregnancy. Linked households follow the caller's own.
+    /// The order people appear in a chip row — `chipOrder` in familyGroups.ts. The youngest generation first (the children are who a family logs), then each generation above, then the unlinked; due dates are left out, since nothing is recorded *for* a pregnancy. Linked households follow the caller's own, and extended people follow everyone immediate.
     /// `ownFamilyId` nil (not known yet) keeps everybody in one run rather than guessing whose household is whose.
     /// `includeUnborn` puts an expected baby first, for the forms a scan or a pregnancy moment is logged from.
     static func chipOrder(people: [Person], relations: [RelationEdge], ownFamilyId: Int?, includeUnborn: Bool = false) -> [Person] {
@@ -154,9 +154,14 @@ enum FamilyGroups {
         let unlinked = groups.filter { $0.key == "unlinked" }
         let ordered = (includeUnborn ? people.filter(\.isPregnancy) : [])
             + (Array(generations) + unlinked).flatMap(\.people).filter { !$0.isPregnancy }
-        guard let ownFamilyId else { return ordered }
+        guard let ownFamilyId else { return immediateFirst(ordered) }
         let isOurs: (Person) -> Bool = { ($0.familyRemoteId ?? ownFamilyId) == ownFamilyId }
-        return ordered.filter(isOurs) + ordered.filter { !isOurs($0) }
+        return immediateFirst(ordered.filter(isOurs) + ordered.filter { !isOurs($0) })
+    }
+
+    static func immediateFirst(_ people: [Person]) -> [Person] {
+        let (immediate, extended) = split(people)
+        return immediate + extended
     }
 
     /// `splitFamily` in familyGroups.ts, keeping the order given. With a household, only its roster, by its own choice rather than what the signed-in account sees (`asHouseholdSees`).

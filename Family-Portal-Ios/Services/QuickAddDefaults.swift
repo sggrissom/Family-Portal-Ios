@@ -25,8 +25,10 @@ struct QuickAddDefaults {
         return UUID(uuidString: raw)
     }
 
-    func rememberPerson(_ id: UUID) {
-        defaults.set(id.uuidString, forKey: Self.personKey)
+    /// Only an immediate person is remembered; a one-off for somebody extended leaves the last pick alone.
+    func rememberPerson(_ person: Person) {
+        guard !person.isExtended else { return }
+        defaults.set(person.id.uuidString, forKey: Self.personKey)
     }
 
     // MARK: - Measurement
@@ -87,16 +89,17 @@ struct QuickAddDefaults {
     /// 1. the person last written for, **if the roster still holds them** — an
     ///    id outlives an account erase, and a record landing on whoever inherited
     ///    that slot would be silent and wrong, so an unrecognised id resolves to
-    ///    nobody rather than to somebody arbitrary;
+    ///    nobody rather than to somebody arbitrary. Somebody since moved to
+    ///    extended family doesn't count either;
     /// 2. the only person, when there is one;
     /// 3. the first of the youngest generation. `FamilyGroups` bands the roster
     ///    from the bottom, so its last generation is always the "Children" one,
-    ///    which is who a family logs.
+    ///    which is who a family logs. Nobody extended is chosen this way.
     ///
     /// A household that has stated no relationships at all has no youngest band
     /// and gets **nil** — the sheet asks, and remembers the answer for next time.
     static func person(in people: [Person], remembered: UUID?, relations: [RelationEdge]) -> Person? {
-        if let remembered, let match = people.first(where: { $0.id == remembered }) {
+        if let remembered, let match = people.first(where: { $0.id == remembered && !$0.isExtended }) {
             return match
         }
         if people.count == 1 {
@@ -104,6 +107,7 @@ struct QuickAddDefaults {
         }
         let generations = FamilyGroups.group(people: people, relations: relations)
             .filter { $0.key.hasPrefix("generation-") }
-        return generations.last?.people.first
+        // The band is read off the whole roster, so leaving the children out never makes their parents the youngest.
+        return generations.last?.people.first { !$0.isExtended }
     }
 }

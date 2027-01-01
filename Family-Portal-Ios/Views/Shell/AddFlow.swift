@@ -317,8 +317,8 @@ struct AddSheetView: View {
 
     /// Written back as the remembered person, the way the web writes `last-person-id`.
     private func remember() {
-        if let personId {
-            defaults.rememberPerson(personId)
+        if let selectedPerson {
+            defaults.rememberPerson(selectedPerson)
         }
     }
 }

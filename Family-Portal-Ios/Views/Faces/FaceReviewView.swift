@@ -291,6 +291,8 @@ private struct FaceGroupRow: View {
     let assign: (_ faceIds: [Int], _ personId: Int) -> Void
     let dismiss: (_ faceIds: [Int]) -> Void
 
+    @State private var choosesPerson = false
+
     private var includedIds: [Int] {
         group.faces.filter { !excluded.contains($0.id) }.map(\.id)
     }
@@ -334,14 +336,8 @@ private struct FaceGroupRow: View {
                     .buttonStyle(.borderedProminent)
                     .accessibilityLabel("Confirm \(person.name)")
                 }
-                Menu {
-                    ForEach(people, id: \.id) { person in
-                        Button(person.name) {
-                            assign(ids, person.id)
-                        }
-                    }
-                } label: {
-                    Text(suggested == nil ? "Choose person…" : "Someone else…")
+                Button(suggested == nil ? "Choose person…" : "Someone else…") {
+                    choosesPerson = true
                 }
                 .buttonStyle(.bordered)
                 .disabled(people.isEmpty)
@@ -362,6 +358,9 @@ private struct FaceGroupRow: View {
         }
         .disabled(isBusy)
         .padding(.vertical, 4)
+        .sheet(isPresented: $choosesPerson) {
+            FacePersonSheet(people: people) { assign(includedIds, $0) }
+        }
     }
 
     private func heading(selected: Int) -> some View {
@@ -412,6 +411,38 @@ private struct FaceGroupRow: View {
         .buttonStyle(.plain)
         .accessibilityLabel(isExcluded ? "Include this face" : "Leave this face out")
         .accessibilityAddTraits(isExcluded ? [] : .isSelected)
+    }
+}
+
+/// Who a group of faces is.
+private struct FacePersonSheet: View {
+    let people: [PersonDTO]
+    let choose: (Int) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let choices = people.map { PickablePerson(id: $0.id, name: $0.name, isExtended: $0.extended) }
+        NavigationStack {
+            List {
+                FamilyPicker(people: choices, selected: []) { shown in
+                    ForEach(shown) { person in
+                        Button(person.name) {
+                            dismiss()
+                            choose(person.id)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(Copy.faces.whoIsThis)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Copy.faces.cancel) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

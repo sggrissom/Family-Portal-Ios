@@ -667,23 +667,11 @@ struct RosterPickerView: View {
                 Text("Nobody on this device has synced yet.")
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(candidates) { candidate in
-                    Button {
-                        toggle(candidate.remoteId)
-                    } label: {
-                        HStack {
-                            PersonAvatarView(person: candidate.person, size: 32)
-                            Text(candidate.person.name)
-                            Spacer()
-                            if selection.contains(candidate.remoteId) {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(.tint)
-                            }
-                        }
-                        .contentShape(Rectangle())
+                let choices = candidates.map { PickablePerson(id: $0.remoteId, name: $0.person.name, isExtended: $0.person.isExtended) }
+                FamilyPicker(people: choices, selected: Set(selection)) { shown in
+                    ForEach(shown.compactMap { choice in candidates.first { $0.id == choice.id } }) { candidate in
+                        row(candidate)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selection.contains(candidate.remoteId) ? .isSelected : [])
                 }
             }
 
@@ -699,6 +687,26 @@ struct RosterPickerView: View {
         }
         .navigationTitle(labels.roster)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ candidate: Candidate) -> some View {
+        let isSelected = selection.contains(candidate.remoteId)
+        return Button {
+            toggle(candidate.remoteId)
+        } label: {
+            HStack {
+                PersonAvatarView(person: candidate.person, size: 32)
+                Text(candidate.person.name)
+                Spacer()
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.tint)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func toggle(_ remoteId: Int) {
