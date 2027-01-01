@@ -113,19 +113,25 @@ struct GrowthRootView: View {
         .sheet(item: $openMeasurement) { MeasurementDetailSheetView(measurement: $0) }
     }
 
-    /// The children by default: the youngest generation, or — in a household with no stated relationships — everyone under eighteen.
     private func seed() {
         guard !didSeed, !people.isEmpty else { return }
         didSeed = true
-        let youngest = FamilyGroups.group(people: people, relations: relations.map(\.edge))
+        selected = Set(Self.startingPeople(people, relations: relations.map(\.edge)).map(\.id))
+    }
+
+    /// The immediate children by default: the youngest generation, or — in a household with no stated relationships — everyone under eighteen. With nobody immediate, the whole family's.
+    static func startingPeople(_ people: [Person], relations: [RelationEdge], today: Date = Date().localRecordDay()) -> [Person] {
+        let immediate = people.filter { !$0.isExtended }
+        let candidates = immediate.isEmpty ? people : immediate
+        let youngest = FamilyGroups.group(people: candidates, relations: relations)
             .filter { $0.key.hasPrefix("generation-") }
             .last?.people ?? []
         let children = youngest.isEmpty
-            ? people.filter { person in
+            ? candidates.filter { person in
                 guard let birthday = person.birthday, !person.isPregnancy else { return false }
-                return AgeSteps.monthsOld(birthday: birthday, at: Date().localRecordDay()) < 18 * 12
+                return AgeSteps.monthsOld(birthday: birthday, at: today) < 18 * 12
             }
             : youngest
-        selected = Set(children.filter { !$0.isPregnancy }.map(\.id))
+        return children.filter { !$0.isPregnancy }
     }
 }

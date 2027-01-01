@@ -48,6 +48,12 @@ nonisolated struct ClipPersonChoiceDTO: Decodable, Sendable, Equatable, Identifi
     let id: Int
     @OrZero var name: String
     @OrZero var inCast: Bool
+    @OrZero var extended: Bool = false
+
+    /// The cast is offered first whoever they are to the family.
+    var pickable: PickablePerson<Int> {
+        PickablePerson(id: id, name: name, isExtended: extended && !inCast)
+    }
 }
 
 nonisolated struct ListVideoClipsRequestDTO: Encodable, Sendable {

@@ -58,6 +58,11 @@ nonisolated enum Copy {
         static let logOut = "Log out"
     }
 
+    enum faces {
+        static let whoIsThis = "Who is this?"
+        static let cancel = "Cancel"
+    }
+
     /// The People page: who is in immediate and extended family.
     enum people {
         static let title = "People"

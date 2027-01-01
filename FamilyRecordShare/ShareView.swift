@@ -221,9 +221,12 @@ struct ShareView: View {
 
             if !model.people.isEmpty {
                 Section(ShareCopy.whoIsIn) {
-                    ForEach(model.people) { person in
-                        toggleRow(person.name, isOn: model.personIds.contains(person.id)) {
-                            model.personIds.formSymmetricDifference([person.id])
+                    let choices = model.people.map { PickablePerson(id: $0.id, name: $0.name, isExtended: $0.extended == true) }
+                    FamilyPicker(people: choices, selected: model.personIds) { shown in
+                        ForEach(shown) { person in
+                            toggleRow(person.name, isOn: model.personIds.contains(person.id)) {
+                                model.personIds.formSymmetricDifference([person.id])
+                            }
                         }
                     }
                 }
