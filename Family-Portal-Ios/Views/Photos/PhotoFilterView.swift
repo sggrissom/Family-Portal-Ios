@@ -56,7 +56,7 @@ struct PhotoFilterView: View {
                 Text("No people yet.")
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(people) { person in
+                ForEach(FamilyGroups.immediateFirst(people)) { person in
                     let isSelected = filter.personLocalIds.contains(person.id)
                     Button {
                         var updated = filter

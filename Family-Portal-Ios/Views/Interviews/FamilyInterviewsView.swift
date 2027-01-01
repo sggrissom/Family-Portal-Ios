@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// The family's Interviews page — the web's `/interviews`, under More: every child with their last interview, and Start, Continue or "Due soon" around a birthday. Everyone else (adults, mostly) waits behind a disclosure, unless they have been interviewed.
+/// The family's Interviews page — the web's `/interviews`, under More: every child with their last interview, and Start, Continue or "Due soon" around a birthday. Everyone else (adults, mostly) waits behind a disclosure, unless they have been interviewed. Extended people are under More family.
 struct FamilyInterviewsView: View {
     @Environment(InterviewService.self) private var service
     @Environment(AuthService.self) private var authService
@@ -20,8 +20,10 @@ struct FamilyInterviewsView: View {
     }
 
     private func content(_ response: GetFamilyInterviewsResponseDTO) -> some View {
-        let children = response.people.filter { $0.child || $0.count > 0 || $0.inProgress.id > 0 }
-        let others = response.people.filter { row in !children.contains { $0.id == row.id } }
+        let choices = response.people.map { PickablePerson(id: $0.person.id, name: $0.person.name, isExtended: $0.person.extended) }
+        func rows(_ shown: [PickablePerson<Int>]) -> [FamilyInterviewRowDTO] {
+            shown.compactMap { choice in response.people.first { $0.person.id == choice.id } }
+        }
         return VStack(alignment: .leading, spacing: 16) {
             Text(Copy.interview.family.intro)
                 .font(.subheadline)
@@ -46,21 +48,34 @@ struct FamilyInterviewsView: View {
                 Text(Copy.interview.family.empty)
                     .foregroundStyle(.secondary)
             }
-            ForEach(children) { row in
-                personRow(row)
-            }
-            if !others.isEmpty {
-                DisclosureGroup(Copy.interview.family.others, isExpanded: $showsOthers) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        ForEach(others) { row in
-                            personRow(row)
-                        }
-                    }
-                    .padding(.top, 8)
+            FamilyPicker(people: choices, selected: []) { shown in
+                firstRows(rows(shown))
+            } more: { shown in
+                ForEach(rows(shown)) { row in
+                    personRow(row)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func firstRows(_ rows: [FamilyInterviewRowDTO]) -> some View {
+        let children = rows.filter { $0.child || $0.count > 0 || $0.inProgress.id > 0 }
+        let others = rows.filter { row in !children.contains { $0.id == row.id } }
+        ForEach(children) { row in
+            personRow(row)
+        }
+        if !others.isEmpty {
+            DisclosureGroup(Copy.interview.family.others, isExpanded: $showsOthers) {
+                VStack(alignment: .leading, spacing: 16) {
+                    ForEach(others) { row in
+                        personRow(row)
+                    }
+                }
+                .padding(.top, 8)
+            }
+        }
     }
 
     private func personRow(_ row: FamilyInterviewRowDTO) -> some View {

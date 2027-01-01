@@ -236,7 +236,7 @@ struct AddMeasurementView: View {
         clearFocus()
         error = nil
         isSaving = true
-        defaults.rememberPerson(person.id)
+        defaults.rememberPerson(person)
         defaults.saveUnitPrefs(Checkup.remember(defaults.unitPrefs, personKey: person.id.uuidString, measurements: checked.measurements, entry: entry))
 
         let records = checked.measurements.map { measurement -> GrowthData in

@@ -33,7 +33,7 @@ nonisolated enum Copy {
         static let activities = "Seasons, meets and results"
         static let interviews = "Same questions each year"
         static let books = "Turn memories into a story"
-        static let sameAge = "Everyone at one age"
+        static let sameAge = "Family at one age"
         static let chat = "Family messages"
         static let people = "Immediate and extended family"
         static let previews = "Something to look through"
@@ -59,6 +59,11 @@ nonisolated enum Copy {
     }
 
     /// The People page: who is in immediate and extended family.
+    enum faces {
+        static let whoIsThis = "Who is this?"
+        static let cancel = "Cancel"
+    }
+
     enum people {
         static let title = "People"
         static let lede = "Immediate family appear first. Everyone's record is just as complete."
@@ -260,6 +265,9 @@ nonisolated enum Copy {
         static let history = "History"
         static let addPerson = "Add family member"
         static let inSeason = "In season"
+        static let moreFamily = "More family"
+        static let choosePeople = "Choose who appears here"
+        static let choosePeopleNote = "Nobody is in immediate family yet. Pick the people Home should show."
         static let onThisDay = "On this day"
         static let recent = "Recent"
         static let nothingRecent = "Nothing added in the last two weeks."
@@ -872,7 +880,7 @@ nonisolated enum Copy {
         static let measuredThen = "Measured"
 
         static func othersAtAge(_ age: Int) -> String {
-            age == 0 ? "Everyone in their first year" : "Everyone at \(age)"
+            age == 0 ? "Family in their first year" : "Family at \(age)"
         }
         static let oftenWith = "Often photographed with"
         static let useAsProfilePhoto = "Use as Profile Photo"

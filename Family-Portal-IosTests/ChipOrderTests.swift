@@ -67,6 +67,24 @@ struct ChipOrderTests {
         #expect(order.map(\.name) == ["New", "Cousin"])
     }
 
+    @Test("Immediate people come before extended ones, whichever household they are in")
+    func immediateFirst() {
+        let gran = Self.person(5, "Gran", "1958-01-01")
+        gran.isExtended = true
+        let ann = Self.person(3, "Ann", "2014-01-01")
+        ann.isExtended = true
+        let dad = Self.person(1, "Dad", "1984-01-01")
+        let cousin = Self.person(6, "Cousin", "2011-01-01", familyId: 2)
+
+        let order = FamilyGroups.chipOrder(
+            people: [gran, ann, cousin, dad],
+            relations: [Self.parent(5, 1), Self.parent(1, 3)],
+            ownFamilyId: 1
+        )
+
+        #expect(order.map(\.name) == ["Dad", "Cousin", "Ann", "Gran"])
+    }
+
     @Test("First names, unless two people share one")
     func labels() {
         let people = [

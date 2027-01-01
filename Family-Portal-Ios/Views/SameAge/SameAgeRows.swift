@@ -50,6 +50,11 @@ enum SameAgeText {
     }
 }
 
+extension [SameAgeRowDTO] {
+    /// Rows that show somebody extended lead to a comparison that includes them.
+    var hasExtended: Bool { contains { $0.person.extended } }
+}
+
 /// One row per person who has reached the age: when, measurements, the nearest photos and milestones, each with the age it actually happened. A person with nothing collapses to one line, or is left out with `hideEmpty` — the browse page counts them instead.
 /// Links resolve server ids against the store and use destination links, so the rows work inside a record's sheet as well as on a tab.
 struct SameAgeRows: View {
@@ -187,7 +192,7 @@ struct SameAgeStrip: View {
                 let others = response.rows.filter { $0.person.id != anchorRemoteId && !$0.isEmpty }
                 ContextSection(Copy.sameAge.atThisAge(AgeSteps.ageTitle(response.ageMonths)), kind: .sameAge) {
                     NavigationLink {
-                        SameAgeView(ageMonths: response.ageMonths, fromRemoteId: response.fromPersonId, view: .details)
+                        SameAgeView(ageMonths: response.ageMonths, fromRemoteId: response.fromPersonId, view: .details, everyone: others.hasExtended)
                     } label: {
                         Text(Copy.sameAge.seeAll)
                             .font(.subheadline)

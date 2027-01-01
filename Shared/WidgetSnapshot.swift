@@ -47,6 +47,8 @@ nonisolated struct WidgetPerson: Codable, Equatable, Hashable, Sendable, Identif
     var id: Int
     /// First name only: a widget is small, and this is what a caption reads.
     var name: String
+    /// In extended family, which the share sheet's picker folds away. Optional so a snapshot from before it existed still reads.
+    var extended: Bool? = nil
 }
 
 nonisolated struct WidgetTag: Codable, Equatable, Hashable, Sendable, Identifiable {
@@ -64,6 +66,8 @@ nonisolated struct WidgetFamilyMember: Codable, Equatable, Hashable, Sendable {
     var ageByDay: [String: String]
     /// Local day → the birthday ahead, only on the days leading up to one.
     var birthdayByDay: [String: WidgetBirthday] = [:]
+    /// Left out unless chosen, as on the Home strip.
+    var extended: Bool? = nil
 }
 
 nonisolated struct WidgetBirthday: Codable, Equatable, Hashable, Sendable {
@@ -99,6 +103,8 @@ nonisolated struct WidgetItem: Codable, Equatable, Hashable, Sendable, Identifia
     var imageFile: String?
     /// Site-relative path a tap opens, e.g. `/dashboard`.
     var link: String
+    /// Not for Home: shown only on a widget set to one of its people.
+    var extended: Bool? = nil
 
     var hasImage: Bool { imageFile != nil }
 }

@@ -105,6 +105,27 @@ struct QuickAddDefaultsTests {
         #expect(without?.name == "Mia")
     }
 
+    @Test("A remembered person who is now extended no longer leads")
+    func rememberedPersonWhoMovedToExtended() {
+        let household = Household()
+        household.steven.isExtended = true
+
+        let resolved = QuickAddDefaults.person(in: household.people, remembered: household.steven.id, relations: household.edges)
+
+        #expect(resolved?.name == "Mia")
+    }
+
+    @Test("The fallback is somebody immediate")
+    func fallbackSkipsExtended() {
+        let household = Household()
+        household.mia.isExtended = true
+
+        #expect(QuickAddDefaults.person(in: household.people, remembered: nil, relations: household.edges)?.name == "Ben")
+
+        household.ben.isExtended = true
+        #expect(QuickAddDefaults.person(in: household.people, remembered: nil, relations: household.edges) == nil)
+    }
+
     @Test("One person needs no choosing")
     func aLoneRosterResolvesToItsOnlyMember() {
         let only = Self.person("Ada", id: 1, born: (2020, 1, 1))
@@ -141,14 +162,26 @@ struct QuickAddDefaultsTests {
     @Test("The person and the measurement last saved come back")
     func roundTrip() {
         let defaults = QuickAddDefaults(defaults: Self.scratch())
-        let id = UUID()
+        let steven = Household().steven
 
-        defaults.rememberPerson(id)
+        defaults.rememberPerson(steven)
         defaults.rememberMeasurement(type: .weight, unit: .pounds)
 
-        #expect(defaults.rememberedPersonId == id)
+        #expect(defaults.rememberedPersonId == steven.id)
         #expect(defaults.rememberedMeasurementType == .weight)
         #expect(defaults.unit(for: .weight) == .pounds)
+    }
+
+    @Test("Picking an extended person leaves the last pick alone")
+    func extendedPersonIsNotRemembered() {
+        let defaults = QuickAddDefaults(defaults: Self.scratch())
+        let household = Household()
+        household.rose.isExtended = true
+
+        defaults.rememberPerson(household.steven)
+        defaults.rememberPerson(household.rose)
+
+        #expect(defaults.rememberedPersonId == household.steven.id)
     }
 
     /// A height last taken in inches says nothing about how this family weighs anybody, and "12 inches" is not a weight the sheet should ever open on.

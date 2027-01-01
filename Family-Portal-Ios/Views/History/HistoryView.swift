@@ -111,7 +111,7 @@ struct HistoryView: View {
     /// Person chips, then **More** (Show and Tags), then **Clear** — one row.
     private var filterRow: some View {
         HStack(spacing: 8) {
-            PersonChips(selection: filtersBinding.personIds)
+            PersonChips(selection: filtersBinding.personIds, listsEveryone: true)
 
             Menu {
                 Section(Copy.history.show) {

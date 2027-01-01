@@ -93,6 +93,48 @@ struct WidgetQuoteAgesTests {
         #expect(family.first { $0.name == "Clara" }?.ageByDay["2026-10-11"] == "3y 4m")
     }
 
+    @Test("Extended people show only on a widget set to them, and everyone does when nobody is immediate")
+    func immediateByDefault() throws {
+        let context = try TestStore.makeContext()
+        let clara = Person(name: "Clara", gender: .female, birthday: Self.day("2023-06-01"))
+        clara.remoteId = "7"
+        let aunt = Person(name: "Aunt", gender: .female, birthday: Self.day("1990-06-01"), isExtended: true)
+        aunt.remoteId = "8"
+        [clara, aunt].forEach(context.insert)
+        for (id, person) in [("1", clara), ("2", aunt)] {
+            let quote = Milestone(descriptionText: "Quote \(id)", category: .quote, date: Self.day("2024-01-01"))
+            quote.remoteId = id
+            context.insert(quote)
+            quote.person = person
+        }
+        func quotes(_ snapshot: WidgetSnapshot, personId: Int? = nil) -> Set<String> {
+            Set((0..<8).compactMap {
+                WidgetTimeline.quote(snapshot, at: Self.day("2026-10-11", hour: $0 * 3), personId: personId, calendar: Self.utc).featured?.id
+            })
+        }
+        func names(_ snapshot: WidgetSnapshot, _ personIds: [Int] = []) -> [String]? {
+            WidgetTimeline.ages(snapshot, at: Self.day("2026-10-11"), personIds: personIds, calendar: Self.utc)?.rows.map(\.name)
+        }
+
+        let snapshot = Self.builder(context).plan(ownerUserId: 1, now: Self.now, seed: 1).snapshot
+        #expect(snapshot.people.map(\.name) == ["Clara", "Aunt"])
+        #expect(names(snapshot) == ["Clara"])
+        #expect(names(snapshot, [8]) == ["Aunt"])
+        #expect(quotes(snapshot) == ["milestone:1"])
+        #expect(quotes(snapshot, personId: 8) == ["milestone:2"])
+
+        clara.isExtended = true
+        let allExtended = Self.builder(context).plan(ownerUserId: 1, now: Self.now, seed: 1).snapshot
+        #expect(Set(names(allExtended) ?? []) == ["Clara", "Aunt"])
+        #expect(quotes(allExtended) == ["milestone:1", "milestone:2"])
+    }
+
+    @Test("A snapshot written before people were marked still reads, with everyone shown")
+    func unmarkedPerson() throws {
+        let person = try JSONDecoder().decode(WidgetPerson.self, from: Data(#"{"id": 7, "name": "Clara"}"#.utf8))
+        #expect(person.extended == nil)
+    }
+
     @Test("Every quote is carried, not just the pool's share")
     func quotes() throws {
         let context = try TestStore.makeContext()

@@ -38,7 +38,7 @@ struct ExploreView: View {
                     sameAgePreview(sameAge)
                 } header: {
                     previewHeader(AgeSteps.ageHeading(sameAge.ageMonths), link: Copy.explore.compare) {
-                        navigator.push(.sameAge(ageMonths: sameAge.ageMonths, fromRemoteId: 0))
+                        navigator.push(.sameAge(ageMonths: sameAge.ageMonths, fromRemoteId: 0, everyone: ExplorePreviews.portraitRows(sameAge.rows).hasExtended))
                     }
                 }
             }
@@ -127,7 +127,7 @@ struct ExploreView: View {
             HStack(alignment: .top, spacing: 14) {
                 ForEach(rows) { row in
                     Button {
-                        navigator.push(.sameAge(ageMonths: sameAge.ageMonths, fromRemoteId: row.person.id))
+                        navigator.push(.sameAge(ageMonths: sameAge.ageMonths, fromRemoteId: row.person.id, everyone: rows.hasExtended))
                     } label: {
                         VStack(spacing: 4) {
                             face(row)

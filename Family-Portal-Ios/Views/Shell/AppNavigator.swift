@@ -46,8 +46,8 @@ enum AppRoute: Hashable {
     case faces
     /// A person by local id, on one of their tabs. `manages` shows the edit affordances, which only the Settings directory offers.
     case person(UUID, tab: PersonTab = .story, manages: Bool = false)
-    /// Everyone at one age. `fromRemoteId` 0 lets the server choose the anchor; neither an age nor a person is a direct visit, which starts at the richest comparison.
-    case sameAge(ageMonths: Int?, fromRemoteId: Int, view: SameAgeMode = .portraits)
+    /// Everyone at one age. `fromRemoteId` 0 lets the server choose the anchor; neither an age nor a person is a direct visit, which starts at the richest comparison. `everyone` opens it with extended people included.
+    case sameAge(ageMonths: Int?, fromRemoteId: Int, view: SameAgeMode = .portraits, everyone: Bool = false)
     /// Photos opened from a day's mosaic.
     case photoSet(ids: [UUID], title: String)
     /// A group of similar shots, by server id, cover first.
@@ -251,8 +251,8 @@ private struct AppRouteDestination: View {
             FaceReviewView()
         case .person(let id, let tab, let manages):
             PersonDetailView(personId: id, tab: tab, allowsManagementActions: manages)
-        case .sameAge(let ageMonths, let fromRemoteId, let view):
-            SameAgeView(ageMonths: ageMonths, fromRemoteId: fromRemoteId, view: view)
+        case .sameAge(let ageMonths, let fromRemoteId, let view, let everyone):
+            SameAgeView(ageMonths: ageMonths, fromRemoteId: fromRemoteId, view: view, everyone: everyone)
         case .photoSet(let ids, let title):
             PhotoSetView(ids: ids, title: title)
         case .similarPhotos(let ids):

@@ -243,7 +243,7 @@ struct AddMilestoneView: View {
         milestone.person = person
         milestone.recordTime = recordTime
         modelContext.insert(milestone)
-        defaults.rememberPerson(person.id)
+        defaults.rememberPerson(person)
 
         // Resolved here rather than in the picker, so a photo untagged or deleted while the form was open drops out instead of being sent as an id the server rejects.
         let chosen = photoChoices.filter { selectedPhotoIds.contains($0.id) }

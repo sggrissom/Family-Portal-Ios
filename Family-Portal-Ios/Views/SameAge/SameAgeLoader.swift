@@ -23,6 +23,7 @@ final class SameAgeCache {
     /// A discovering answer is keyed apart, so a strip's lightweight answer can never stand in for the browse page's first load, which needs the age lists. `details` only changes the age the server picks when it was given neither an age nor a person, so it counts only then.
     static func key(_ request: GetSameAgeRequestDTO) -> String {
         var key = "\(request.today)|\(request.fromPersonId)|\(request.ageMonths.map(String.init) ?? "now")"
+        if request.immediateOnly { key += "|immediate" }
         if request.includeAvailableAges {
             key += "|ages"
             if request.details && request.ageMonths == nil && request.fromPersonId == 0 { key += "|details" }
@@ -37,7 +38,7 @@ final class SameAgeCache {
     func store(_ response: GetSameAgeResponseDTO, for request: GetSameAgeRequestDTO) {
         responses[Self.key(request)] = response
         // The rows for an age and anchor are the same however they were asked for, so a discovering answer also serves a later lightweight ask for the age it settled on — never the other way round.
-        var answered = GetSameAgeRequestDTO(ageMonths: response.ageMonths, fromPersonId: response.fromPersonId, today: request.today)
+        var answered = GetSameAgeRequestDTO(ageMonths: response.ageMonths, fromPersonId: response.fromPersonId, today: request.today, immediateOnly: request.immediateOnly)
         responses[Self.key(answered)] = response
         if request.includeAvailableAges {
             answered.includeAvailableAges = true
@@ -109,7 +110,7 @@ final class SameAgeBrowser {
         case failed
     }
 
-    /// The ages the server found records at. Asked for once, on the first load, and kept while the page steps through ages with lightweight requests.
+    /// The ages the server found records at. Asked for on the first load and when the people compared change, and kept while the page steps through ages with lightweight requests.
     struct Discovery: Equatable {
         let available: [SameAgeOptionDTO]
         let portraits: [SameAgeOptionDTO]
@@ -126,9 +127,13 @@ final class SameAgeBrowser {
     private(set) var selectedAge: Int?
     private(set) var isLoading = false
     private(set) var failure: Failure?
+    /// Whether extended people are compared too, as last asked for.
+    private(set) var everyone: Bool
 
     private let requestedAge: Int?
     private let requestedFrom: Int
+    /// What the answer on screen, and its ages, are for.
+    private var loadedEveryone: Bool
     private let fetch: SameAgeFetch
     private let cache: SameAgeCache
     private let today: @MainActor () -> String
@@ -139,6 +144,7 @@ final class SameAgeBrowser {
         ageMonths: Int?,
         fromPersonId: Int,
         mode: SameAgeMode,
+        everyone: Bool = false,
         fetch: SameAgeFetch? = nil,
         cache: SameAgeCache? = nil,
         today: @escaping @MainActor () -> String = { WhenEntry.localDateString(Date()) }
@@ -146,6 +152,8 @@ final class SameAgeBrowser {
         self.requestedAge = ageMonths
         self.requestedFrom = fromPersonId
         self.mode = mode
+        self.everyone = everyone
+        self.loadedEveryone = everyone
         self.selectedAge = ageMonths
         self.fetch = fetch ?? APIClient.shared.sameAgeFetch()
         self.cache = cache ?? .shared
@@ -188,25 +196,22 @@ final class SameAgeBrowser {
             fromPersonId: requestedFrom,
             today: today(),
             includeAvailableAges: true,
-            details: mode == .details
+            details: mode == .details,
+            immediateOnly: !everyone
         )
-        await load(request, discovering: true, isConnected: isConnected)
+        await load(request, isConnected: isConnected)
     }
 
     /// Pull to refresh: everything again, discovery included, at the age on screen.
     func refresh(isConnected: Bool) async {
         cache.removeAll()
-        guard response != nil else {
+        guard response != nil, let selectedAge else {
             await start(isConnected: isConnected)
             return
         }
-        let request = GetSameAgeRequestDTO(
-            ageMonths: selectedAge,
-            fromPersonId: anchor,
-            today: today(),
-            includeAvailableAges: true
-        )
-        await load(request, discovering: true, isConnected: isConnected)
+        var request = request(at: selectedAge)
+        request.includeAvailableAges = true
+        await load(request, isConnected: isConnected)
     }
 
     /// Moves to an age. An explicitly chosen age is kept even when nobody has anything there.
@@ -216,7 +221,14 @@ final class SameAgeBrowser {
             selectedAge = age
             return
         }
-        await load(lightweight(age), discovering: false, isConnected: isConnected)
+        await load(request(at: age), isConnected: isConnected)
+    }
+
+    /// Compares everyone, or immediate people again, at the age on screen.
+    func show(everyone: Bool, isConnected: Bool) async {
+        guard let selectedAge else { return }
+        self.everyone = everyone
+        await load(request(at: selectedAge), isConnected: isConnected)
     }
 
     /// Tries the chosen age again — or the first load, when nothing has loaded yet.
@@ -224,15 +236,23 @@ final class SameAgeBrowser {
         if response == nil {
             await start(isConnected: isConnected)
         } else if let selectedAge {
-            await load(lightweight(selectedAge), discovering: false, isConnected: isConnected)
+            await load(request(at: selectedAge), isConnected: isConnected)
         }
     }
 
-    private func lightweight(_ age: Int) -> GetSameAgeRequestDTO {
-        GetSameAgeRequestDTO(ageMonths: age, fromPersonId: anchor, today: today())
+    /// Lightweight while the people compared stay the same. When they change, the ages are found again and the comparison is about whoever the page was opened for: the server's own choice may not be among them.
+    private func request(at age: Int) -> GetSameAgeRequestDTO {
+        let changesPeople = everyone != loadedEveryone
+        return GetSameAgeRequestDTO(
+            ageMonths: age,
+            fromPersonId: changesPeople ? requestedFrom : anchor,
+            today: today(),
+            includeAvailableAges: changesPeople,
+            immediateOnly: !everyone
+        )
     }
 
-    private func load(_ request: GetSameAgeRequestDTO, discovering: Bool, isConnected: Bool) async {
+    private func load(_ request: GetSameAgeRequestDTO, isConnected: Bool) async {
         generation += 1
         let mine = generation
         if let age = request.ageMonths { selectedAge = age }
@@ -240,7 +260,7 @@ final class SameAgeBrowser {
 
         if let cached = cache.response(for: request) {
             isLoading = false
-            apply(cached, discovering: discovering)
+            apply(cached, for: request)
             return
         }
         guard isConnected else {
@@ -254,7 +274,7 @@ final class SameAgeBrowser {
             let response = try await fetch(request)
             guard mine == generation else { return }
             cache.store(response, for: request)
-            apply(response, discovering: discovering)
+            apply(response, for: request)
         } catch {
             guard mine == generation else { return }
             // A cancelled load is the view going away, not a failure to show it.
@@ -266,10 +286,11 @@ final class SameAgeBrowser {
         isLoading = false
     }
 
-    private func apply(_ response: GetSameAgeResponseDTO, discovering: Bool) {
+    private func apply(_ response: GetSameAgeResponseDTO, for request: GetSameAgeRequestDTO) {
         self.response = response
+        loadedEveryone = !request.immediateOnly
         selectedAge = response.ageMonths
-        if discovering {
+        if request.includeAvailableAges {
             if let available = response.availableAges, let portraits = response.portraitAges {
                 discovery = Discovery(available: available, portraits: portraits)
             } else {

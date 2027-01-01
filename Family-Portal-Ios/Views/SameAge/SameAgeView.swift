@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// **Everyone at {age}** — the family side by side at one age, from `GetSameAge`. A port of the web's `same-age.tsx`.
+/// **Family at {age}** — the family side by side at one age, from `GetSameAge`. A port of the web's `same-age.tsx`.
 /// Two views: **Portraits** (faces, the default) and **Details** (measurements, milestones and photos). The first load asks the server which ages have anything, so Younger and Older skip the empty years for the view showing, the age list says how many people each has, and a direct visit starts at the richest comparison. Opened from a record or a link with a person and an age, it keeps that age even when nobody has anything there.
-/// The server owns what counts as "at this age", the newborn window included; nothing here re-derives it.
+/// The server owns what counts as "at this age", the newborn window included; nothing here re-derives it. It starts with immediate people; **More family** compares everyone.
 struct SameAgeView: View {
     @State private var browser: SameAgeBrowser
     @State private var isPickingAge = false
 
     @Environment(NetworkMonitor.self) private var network
 
-    init(ageMonths: Int? = nil, fromRemoteId: Int = 0, view: SameAgeMode = .portraits) {
-        _browser = State(initialValue: SameAgeBrowser(ageMonths: ageMonths, fromPersonId: fromRemoteId, mode: view))
+    init(ageMonths: Int? = nil, fromRemoteId: Int = 0, view: SameAgeMode = .portraits, everyone: Bool = false) {
+        _browser = State(initialValue: SameAgeBrowser(ageMonths: ageMonths, fromPersonId: fromRemoteId, mode: view, everyone: everyone))
     }
 
     private var isConnected: Bool { network.isConnected }
@@ -119,6 +119,14 @@ struct SameAgeView: View {
             .disabled(browser.older == nil)
         }
         .buttonStyle(.bordered)
+
+        if response.moreFamilyCount > 0 {
+            Button(FamilyPickerCopy.more) {
+                Task { await browser.show(everyone: !browser.everyone, isConnected: isConnected) }
+            }
+            .buttonStyle(ShortcutButtonStyle(isOn: browser.everyone))
+            .accessibilityAddTraits(browser.everyone ? .isSelected : [])
+        }
 
         if selected == 0 {
             Text(Copy.sameAge.newbornHelp)

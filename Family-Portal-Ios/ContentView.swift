@@ -112,9 +112,9 @@ struct ContentView: View {
         case .growth:
             _ = deepLinkRouter.claim { $0 == link }
             navigator.show([.growth], on: .explore)
-        case .sameAge(let ageMonths, let from, let view):
+        case .sameAge(let ageMonths, let from, let view, let everyone):
             _ = deepLinkRouter.claim { $0 == link }
-            navigator.show([.sameAge(ageMonths: ageMonths, fromRemoteId: from, view: view)], on: .explore)
+            navigator.show([.sameAge(ageMonths: ageMonths, fromRemoteId: from, view: view, everyone: everyone)], on: .explore)
         case .chat:
             _ = deepLinkRouter.claim { $0 == link }
             navigator.show([.chat], on: .explore)

@@ -24,6 +24,8 @@ struct DeepLinkTests {
         ("/same-age", DeepLink.sameAge(ageMonths: nil, from: 0)),
         ("/compare", DeepLink.sameAge(ageMonths: nil, from: 0)),
         ("/same-age?age=40m&from=7&view=details", DeepLink.sameAge(ageMonths: 40, from: 7, view: .details)),
+        ("/same-age?age=40m&from=7&family=all&view=details", DeepLink.sameAge(ageMonths: 40, from: 7, view: .details, everyone: true)),
+        ("/same-age?family=some", DeepLink.sameAge(ageMonths: nil, from: 0)),
         ("/same-age?view=portraits", DeepLink.sameAge(ageMonths: nil, from: 0, view: .portraits)),
         ("/same-age?view=nonsense", DeepLink.sameAge(ageMonths: nil, from: 0, view: .portraits)),
         ("/profile/7", DeepLink.person(remoteId: 7)),

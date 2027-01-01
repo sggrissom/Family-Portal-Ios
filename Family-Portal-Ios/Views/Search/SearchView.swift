@@ -110,7 +110,7 @@ struct SearchView: View {
     }
 
     private var emptyQuery: some View {
-        let family = people.filter { !$0.isPregnancy }
+        let family = FamilyGroups.immediateFirst(people.filter { !$0.isPregnancy })
         return VStack(alignment: .leading, spacing: 24) {
             if !family.isEmpty {
                 group(Copy.search.family) {

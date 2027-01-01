@@ -185,6 +185,12 @@ struct Family_Portal_IosApp: App {
             self.reindexSpotlight()
         }
 
+        syncService.onFamilyChoiceChanged = {
+            SameAgeCache.shared.removeAll()
+            await ActivitySnapshotCache.shared.remove(ActivitySnapshotKey.familyChoice)
+            self.publishWidgets()
+        }
+
         // Results queued offline go under the account that saved them, and only while it is signed in.
         syncService.drainActivityOutbox = {
             guard self.authService.isAuthenticated, let user = self.authService.currentUser else { return }

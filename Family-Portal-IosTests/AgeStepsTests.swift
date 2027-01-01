@@ -57,6 +57,7 @@ struct AgeStepsTests {
     @Test("Details is written into the link; Portraits, the default, is not")
     func writesView() {
         #expect(AgeSteps.sameAgePath(ageMonths: 0, fromPersonId: 7, view: .details) == "/same-age?age=0m&from=7&view=details")
+        #expect(AgeSteps.sameAgePath(ageMonths: 40, fromPersonId: 7, view: .details, everyone: true) == "/same-age?age=40m&from=7&family=all&view=details")
         #expect(AgeSteps.sameAgePath(ageMonths: 0, fromPersonId: 7, view: .portraits) == "/same-age?age=0m&from=7")
     }
 
@@ -75,8 +76,8 @@ struct AgeStepsTests {
 
     @Test("The heading names newborns as newborns")
     func heading() {
-        #expect(AgeSteps.ageHeading(0) == "Everyone as newborns")
-        #expect(AgeSteps.ageHeading(36) == "Everyone at 3 years")
+        #expect(AgeSteps.ageHeading(0) == "Family as newborns")
+        #expect(AgeSteps.ageHeading(36) == "Family at 3 years")
     }
 
     @Test("The age is spelled out")

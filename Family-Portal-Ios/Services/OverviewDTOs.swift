@@ -19,8 +19,10 @@ nonisolated struct GetSameAgeRequestDTO: Encodable, Sendable, Hashable {
     let today: String
     var includeAvailableAges = false
     var details = false
+    /// Compares immediate people and whoever it was opened for. A server that predates it compares everyone.
+    var immediateOnly = false
 
-    private enum CodingKeys: String, CodingKey { case ageMonths, fromPersonId, today, includeAvailableAges, details }
+    private enum CodingKeys: String, CodingKey { case ageMonths, fromPersonId, today, includeAvailableAges, details, immediateOnly }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
@@ -34,6 +36,7 @@ nonisolated struct GetSameAgeRequestDTO: Encodable, Sendable, Hashable {
         // The Go tags' `omitempty`: a strip's request is the same body it always was.
         if includeAvailableAges { try container.encode(true, forKey: .includeAvailableAges) }
         if details { try container.encode(true, forKey: .details) }
+        if immediateOnly { try container.encode(true, forKey: .immediateOnly) }
     }
 }
 
@@ -129,6 +132,8 @@ nonisolated struct GetDashboardResponseDTO: Decodable, Sendable {
     let recent: DashboardRecentDTO
     /// The names of the families `people` belong to, so a strip spanning several can say whose is whose.
     @OrZero var families: [FamilyLabelDTO]
+    /// Whether the account can move people between immediate and extended family.
+    @OrZero var canChoosePeople: Bool = false
 }
 
 /// backend/person.go `FamilyLabel`.
@@ -203,8 +208,10 @@ nonisolated struct GetSameAgeResponseDTO: Decodable, Sendable {
     let portraitAges: [SameAgeOptionDTO]?
     /// Everyone with a birthday who could be compared. Nil from a server that predates it.
     let peopleCount: Int?
+    /// How many more people `immediateOnly` leaves out, the same whether or not it was sent.
+    let moreFamilyCount: Int
 
-    private enum CodingKeys: String, CodingKey { case ageMonths, fromPersonId, maxAgeMonths, rows, availableAges, portraitAges, peopleCount }
+    private enum CodingKeys: String, CodingKey { case ageMonths, fromPersonId, maxAgeMonths, rows, availableAges, portraitAges, peopleCount, moreFamilyCount }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -216,6 +223,7 @@ nonisolated struct GetSameAgeResponseDTO: Decodable, Sendable {
         availableAges = container.contains(.availableAges) ? try container.decodeList(SameAgeOptionDTO.self, forKey: .availableAges) : nil
         portraitAges = container.contains(.portraitAges) ? try container.decodeList(SameAgeOptionDTO.self, forKey: .portraitAges) : nil
         peopleCount = try container.decodeIfPresent(Int.self, forKey: .peopleCount)
+        moreFamilyCount = try container.decodeIfPresent(Int.self, forKey: .moreFamilyCount) ?? 0
     }
 }
 
@@ -258,6 +266,22 @@ nonisolated struct GetMemoriesRequestDTO: Encodable, Sendable, Hashable {
     var kinds: [String] = []
     var personId = 0
     var recentlyAdded = false
+    /// Only memories that belong on Home. Explore and profiles leave it off.
+    var home = false
+
+    private enum CodingKeys: String, CodingKey { case today, seed, seen, limit, kinds, personId, recentlyAdded, home }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(today, forKey: .today)
+        try container.encode(seed, forKey: .seed)
+        try container.encode(seen, forKey: .seen)
+        try container.encode(limit, forKey: .limit)
+        try container.encode(kinds, forKey: .kinds)
+        try container.encode(personId, forKey: .personId)
+        try container.encode(recentlyAdded, forKey: .recentlyAdded)
+        if home { try container.encode(true, forKey: .home) }
+    }
 }
 
 /// A record worth resurfacing. `kind` is moment, quote, artwork, interview, event or photo; the ids say where it opens — a milestone (moments, quotes, artwork, interview answers), an event, or a photo.

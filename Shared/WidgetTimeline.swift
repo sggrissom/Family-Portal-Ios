@@ -188,13 +188,13 @@ nonisolated enum WidgetTimeline {
         return memory(snapshot, at: date, filter: MemoryFilter(content: .quotes, personId: personId), rotationHours: slotHours, calendar: calendar)
     }
 
-    /// Who the Family widget is configured for: People when any are chosen, otherwise Person, otherwise everyone (empty).
+    /// Who the Family widget is configured for: People when any are chosen, otherwise Person, otherwise the Home strip's people (empty).
     static func familySelection(people: [Int]?, person: Int?) -> [Int] {
         if let people, !people.isEmpty { return people }
         return person.map { [$0] } ?? []
     }
 
-    /// The Family widget on the day `date` falls on, for the people chosen — `personIds` in the family's own order, or everyone when it is empty. nil without a snapshot.
+    /// The Family widget on the day `date` falls on, for the people chosen — `personIds` in the family's own order, or the Home strip's people when it is empty. nil without a snapshot.
     ///
     /// A chosen person the family list cannot give an age for (no birthday in the record) is still a row, with no age, rather than silently missing.
     static func ages(_ snapshot: WidgetSnapshot?, at date: Date, personIds: [Int] = [], calendar: Calendar = .current) -> FamilyAges? {
@@ -202,7 +202,7 @@ nonisolated enum WidgetTimeline {
         let day = WidgetDay.key(date, calendar: calendar)
         let family = snapshot.family ?? []
         let chosen = Set(personIds)
-        let members = chosen.isEmpty ? family : family.filter { $0.personId.map(chosen.contains) == true }
+        let members = chosen.isEmpty ? family.filter { $0.extended != true } : family.filter { $0.personId.map(chosen.contains) == true }
 
         var rows = members.enumerated().map { index, member in
             FamilyAges.Row(id: member.personId.map { "person:\($0)" } ?? "row:\(index)", personId: member.personId, name: member.name, age: member.ageByDay[day])
@@ -272,11 +272,15 @@ nonisolated struct MemoryFilter: Equatable, Sendable {
     }
 
     var content: Content = .everything
-    /// A server id; nil is the whole family.
+    /// A server id; nil is whatever belongs on Home.
     var personId: Int? = nil
 
     func admits(_ item: WidgetItem) -> Bool {
-        if let personId, !item.personIds.contains(personId) { return false }
+        if let personId {
+            guard item.personIds.contains(personId) else { return false }
+        } else if item.extended == true {
+            return false
+        }
         switch content {
         case .everything: return true
         case .photos: return item.kind == .photo

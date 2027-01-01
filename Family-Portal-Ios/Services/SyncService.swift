@@ -24,6 +24,12 @@ final class SyncService {
     /// Called after every full sync, once the store holds the server's answer — the widgets republish from it. Not awaited, so a pull-to-refresh is not held up by image downloads.
     @ObservationIgnored var onFullSyncFinished: (@MainActor () -> Void)?
 
+    /// Bumped when a pull finds that who is immediate or extended has changed, here or on another device. Home reads again on it.
+    private(set) var familyChoiceVersion = 0
+
+    /// Called and awaited before `familyChoiceVersion` moves, to drop what was cached under the old choice.
+    @ObservationIgnored var onFamilyChoiceChanged: (@MainActor () async -> Void)?
+
     init(
         modelContext: ModelContext,
         apiClient: APIClient,
@@ -63,6 +69,7 @@ final class SyncService {
 
             // Read after the responses land, so a change made while they were in flight is still protected.
             let pending = await pendingLocalChanges()
+            let choiceBefore = familyChoice()
 
             var people = RemoteRecords<Person>(modelContext)
             var growth = RemoteRecords<GrowthData>(modelContext)
@@ -148,12 +155,25 @@ final class SyncService {
 
             try modelContext.save()
             lastSyncDate = Date()
+            if !choiceBefore.isEmpty, familyChoice() != choiceBefore {
+                await onFamilyChoiceChanged?()
+                familyChoiceVersion += 1
+            }
         } catch {
             AppLog.sync.error("Pull failed: \(String(describing: error), privacy: .public)")
             syncError = error.localizedDescription
         }
 
         isSyncing = false
+    }
+
+    /// Who the server has on the roster, and whether each is extended.
+    private func familyChoice() -> [String: Bool] {
+        let people = (try? modelContext.fetch(FetchDescriptor<Person>())) ?? []
+        return Dictionary(
+            people.compactMap { person in person.remoteId.map { ($0, person.isExtended) } },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     /// What the queue still owes the server. A pull is a snapshot from before those operations land, so applying it as-is would roll back an edit made offline and bring a deleted record back until the queue caught up.
