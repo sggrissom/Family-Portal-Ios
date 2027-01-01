@@ -16,6 +16,7 @@ Family-Portal-Ios/Family-Portal-Ios/
 │   ├── APIClient.swift, APIDTOs.swift, RPCMethod.swift
 │   ├── AuthService.swift, GoogleSignInService.swift
 │   ├── FamilyMembershipService.swift
+│   ├── FamilyGroupService.swift, FamilyLinkService.swift  # immediate/extended choice, incoming family links: online only
 │   ├── DataStore.swift, NetworkMonitor.swift
 │   ├── PersonRelationService.swift
 │   ├── SyncService.swift, SyncQueue.swift, SyncMappers.swift
@@ -46,7 +47,7 @@ Family-Portal-Ios/Family-Portal-Ios/
 │   │                  SameAgeLoader (+ SameAgeCache, SameAgeBrowser)
 │   ├── Auth/          LoginView, CreateAccountView, ForgotPasswordView,
 │   │                  UpdateRequiredView
-│   ├── Family/        AddPersonView, EditPersonView, PersonDetailView,
+│   ├── Family/        PeopleView (+ PeopleModel), AddPersonView, EditPersonView, PersonDetailView,
 │   │                  PersonTabs (Story/Quotes/Artwork/Interviews/Photos/Growth), PersonRelationsSection,
 │   │                  ProfilePhotoPickerView
 │   ├── Photos/        PhotoGalleryView, PhotoDetailView, TagPeopleView,
@@ -109,7 +110,7 @@ Family-Portal-Ios/Family-Portal-Ios/
 
 ## Architecture
 
-- **UI**: SwiftUI, tab-based: Home · **+** · Explore (the web's phone bar). **+** presents the add sheet. Explore (`ExploreView`) lists Photos, Timeline (History), Growth, Activities, Interviews, Books, Same age and Chat in the web directory's order, pushed onto Explore's own stack and badged with unread chat; deep links to those open there. The account menu keeps Tags, Face review, Settings and Log out, pushed onto the current tab and handed back when the tab is left (`AppRoute.isBorrowed`). See `redesign-plan.md`
+- **UI**: SwiftUI, tab-based: Home · **+** · Explore (the web's phone bar). **+** presents the add sheet. Explore (`ExploreView`) lists Photos, Timeline (History), Growth, Activities, Interviews, Books, Same age, People and Chat in the web directory's order, pushed onto Explore's own stack and badged with unread chat; deep links to those open there. The account menu keeps Tags, Face review, Settings and Log out, pushed onto the current tab and handed back when the tab is left (`AppRoute.isBorrowed`). See `redesign-plan.md`
 - **State**: `@Observable` classes, `@Query` for SwiftData reads
 - **Persistence**: SwiftData with models: Family, Person, PersonRelation, GrowthData, Milestone, Photo, User, ChatMessage, FamilyTag
 - **Networking**: `APIClient` actor with JWT auth, auto-refresh on 401
@@ -203,6 +204,15 @@ Membership self-service against `backend/membership_procs.go`: `ListFamilyMember
 - A rotation that succeeds with an empty code is treated as a failure: the family would otherwise keep showing the old, now-dead code as if nothing had happened
 - `familyId: 0` means the caller's primary family, matching the Go fallback
 - State lands back in `AuthService`: `applyLeftFamily(_:auth:)` trims the family and re-reads the list (keeping the trimmed list if the re-read fails, since `loadFamilyInfo` empties `families` on error), and `applyRotatedInviteCode(_:forFamily:)` patches the row in place because the response is already authoritative
+
+### Immediate and extended family
+
+Each household's choice of who appears by default (`backend/family_groups.go`, `docs/mobile-api.md` in the web repo). The web's `/people` is `PeopleView`, under Explore.
+
+- `Person.isExtended` is the server's answer for this account, never worked out here. Only the roster (`GetFamilyTimeline`), `AddPerson` and `UpdatePerson` fill `extended` in; a photo's people and `SetProfilePhoto` send false for everyone, so `applyPersonDTO` leaves it alone and those three callers set it. Absent (an older server) means immediate
+- A household's own choice can differ from it, so while moving, `FamilyGroups.split(_:asSeenBy:)` shows `ListHouseholdPeople`'s. After `SetPeopleExtended` the page pulls the roster again
+- Moving is online only, never queued, and needs admin in that household (`PeopleModel.movable`). Adding someone carries the group in the queued create
+- Family links: only answering an incoming request is here (`FamilyLinkRequestSection`, in Families & Invite Codes), with "Show people they share on your Home?" preselected yes. Making and editing links stay on the web
 
 ### PersonRelationService
 

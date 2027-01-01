@@ -11,6 +11,8 @@ final class Person {
     /// True while `birthday` is a due date rather than a birth date, which is what makes the age read in weeks.
     var isPregnancy: Bool = false
     var profilePhotoId: Int? = nil
+    /// In the household's extended family. The server's to decide (`PersonDTO.extended`); chosen here only when adding someone.
+    var isExtended: Bool = false
 
     /// The server's wording for how this person relates to the signed-in account's own person — "daughter", "grandfather", "cousin" — derived by walking the relation graph in backend/relation_label.go. Read-only here and `nil` for anyone the graph doesn't reach, including when the account has no person of its own to phrase it against.
     var relationship: String? = nil
@@ -41,6 +43,7 @@ final class Person {
         gender: Gender,
         birthday: Date? = nil,
         isPregnancy: Bool = false,
+        isExtended: Bool = false,
         profilePhotoId: Int? = nil,
         relationship: String? = nil,
         family: Family? = nil,
@@ -54,6 +57,7 @@ final class Person {
         self.gender = gender
         self.birthday = birthday
         self.isPregnancy = isPregnancy
+        self.isExtended = isExtended
         self.profilePhotoId = profilePhotoId
         self.relationship = relationship
         self.family = family

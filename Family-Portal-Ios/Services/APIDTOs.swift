@@ -209,6 +209,74 @@ nonisolated struct RemoveFamilyMemberResponseDTO: Codable, Sendable, Refusable {
     @OrZero var members: [FamilyMemberDTO]
 }
 
+// MARK: - Immediate and extended family (backend/family_groups.go)
+
+/// One household's roster with its own choice, which can differ from what the signed-in account sees.
+nonisolated struct HouseholdPeopleDTO: Codable, Sendable, Identifiable {
+    let familyId: Int
+    @OrZero var name: String
+    @OrZero var personIds: [Int]
+    @OrZero var extendedIds: [Int]
+
+    var id: Int { familyId }
+}
+
+nonisolated struct ListHouseholdPeopleResponseDTO: Codable, Sendable {
+    @OrZero var households: [HouseholdPeopleDTO]
+}
+
+nonisolated struct SetPeopleExtendedRequestDTO: Codable, Sendable {
+    let familyId: Int
+    let personIds: [Int]
+    let extended: Bool
+}
+
+nonisolated struct SetPeopleExtendedResponseDTO: Codable, Sendable {
+    let household: HouseholdPeopleDTO
+}
+
+// MARK: - Family links (backend/family_link_procs.go)
+
+nonisolated struct LinkScopesDTO: Codable, Sendable {
+    @OrZero var people: Bool
+    @OrZero var milestones: Bool
+    @OrZero var photos: Bool
+    @OrZero var growth: Bool
+    @OrZero var activities: Bool
+}
+
+nonisolated struct FamilyLinkDTO: Codable, Sendable, Identifiable {
+    /// The backend's `LinkPending`.
+    static let pending = 0
+
+    let id: Int
+    @OrZero var fromFamilyName: String
+    let toFamilyId: Int
+    @OrZero var toFamilyName: String
+    @OrZero var kind: String
+    let scopes: LinkScopesDTO
+    let status: Int
+    @OrZero var outgoing: Bool
+}
+
+nonisolated struct ListFamilyLinksResponseDTO: Codable, Sendable {
+    @OrZero var links: [FamilyLinkDTO]
+}
+
+nonisolated struct AcceptFamilyLinkRequestDTO: Codable, Sendable {
+    let id: Int
+    let showOnHome: Bool
+}
+
+nonisolated struct FamilyLinkIdRequestDTO: Codable, Sendable {
+    let id: Int
+}
+
+nonisolated struct FamilyLinkActionResponseDTO: Codable, Sendable, Refusable {
+    let success: Bool
+    let error: String?
+}
+
 nonisolated struct RotateInviteCodeResponseDTO: Codable, Sendable, Refusable {
     let success: Bool
     let error: String?
@@ -249,6 +317,8 @@ nonisolated struct PersonDTO: Codable, Sendable {
     var profileCropX: Double? = nil
     var profileCropY: Double? = nil
     var profileCropScale: Double? = nil
+    /// In the household's extended family, as resolved for the signed-in account. Filled in only by the roster, `AddPerson` and `UpdatePerson`; elsewhere (the people on a photo, `SetProfilePhoto`) it reads false whoever it is. Absent from a server predating the choice, where everyone is immediate.
+    @OrZero var extended: Bool = false
     /// How this person relates to the *caller's* own person, worded by the server ("daughter", "grandfather"). Derived, viewer-relative and `omitempty`: absent whenever the graph does not connect the two.
     var relationship: String? = nil
 }
@@ -523,6 +593,7 @@ nonisolated struct AddPersonRequestDTO: Encodable, Sendable {
     let additionalAnchorIds: [Int]
     /// People the new person is a parent of too, in the same write — a partner added after the children.
     let childIds: [Int]
+    let extended: Bool
 
     nonisolated init(
         name: String,
@@ -532,7 +603,8 @@ nonisolated struct AddPersonRequestDTO: Encodable, Sendable {
         stated: Int,
         anchorId: Int,
         additionalAnchorIds: [Int] = [],
-        childIds: [Int] = []
+        childIds: [Int] = [],
+        extended: Bool = false
     ) {
         self.name = name
         self.gender = gender
@@ -542,6 +614,7 @@ nonisolated struct AddPersonRequestDTO: Encodable, Sendable {
         self.anchorId = anchorId
         self.additionalAnchorIds = additionalAnchorIds
         self.childIds = childIds
+        self.extended = extended
     }
 }
 

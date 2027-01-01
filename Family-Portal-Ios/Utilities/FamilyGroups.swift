@@ -159,6 +159,18 @@ enum FamilyGroups {
         return ordered.filter(isOurs) + ordered.filter { !isOurs($0) }
     }
 
+    /// `splitFamily` in familyGroups.ts, keeping the order given. With a household, only its roster, by its own choice rather than what the signed-in account sees (`asHouseholdSees`).
+    static func split(_ people: [Person], asSeenBy household: HouseholdPeopleDTO? = nil) -> (immediate: [Person], extended: [Person]) {
+        guard let household else {
+            return (people.filter { !$0.isExtended }, people.filter(\.isExtended))
+        }
+        let roster = Set(household.personIds)
+        let extendedIds = Set(household.extendedIds)
+        let listed = people.filter { person in person.serverId.map(roster.contains) ?? false }
+        let isExtended: (Person) -> Bool = { person in person.serverId.map(extendedIds.contains) ?? false }
+        return (listed.filter { !isExtended($0) }, listed.filter(isExtended))
+    }
+
     /// First names, unless two people in the row share one — `chipLabels`.
     static func chipLabels(_ people: [Person]) -> [UUID: String] {
         func first(_ person: Person) -> String {

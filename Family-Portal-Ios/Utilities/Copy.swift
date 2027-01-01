@@ -20,6 +20,7 @@ nonisolated enum Copy {
         static let add = "Add"
         static let account = "Account"
         static let interviews = "Interviews"
+        static let people = "People"
     }
 
     /// The web's `explore`: the directory's destinations, each with a line saying what it is for.
@@ -34,6 +35,7 @@ nonisolated enum Copy {
         static let books = "Turn memories into a story"
         static let sameAge = "Everyone at one age"
         static let chat = "Family messages"
+        static let people = "Immediate and extended family"
         static let previews = "Something to look through"
         static let said = "Things they said"
         static let compare = "Compare"
@@ -54,6 +56,57 @@ nonisolated enum Copy {
         static let importExport = "Import/Export"
         static let admin = "Admin"
         static let logOut = "Log out"
+    }
+
+    /// The People page: who is in immediate and extended family.
+    enum people {
+        static let title = "People"
+        static let lede = "Immediate family appear first. Everyone's record is just as complete."
+        static let immediate = "Immediate family"
+        static let extended = "Extended family"
+        static let nobodyImmediate = "Nobody is in immediate family."
+        static let nobodyExtended = "Nobody is in extended family."
+        static let nobody = "Nobody here yet."
+        static let move = "Move people"
+        static let done = "Done"
+        static let household = "Household"
+        static let householdHint = "You are choosing for everyone in this household. What you see yourself follows your main household for anyone on its list."
+        static let selectAll = "Select all"
+        static let clear = "Clear"
+        static let toImmediate = "Move to immediate"
+        static let toExtended = "Move to extended"
+        static let add = "Add person"
+        static let group = "Family group"
+        static let groupHint = "Immediate family appear first. An admin can move people later."
+
+        static func selected(_ n: Int) -> String {
+            "\(n) selected"
+        }
+    }
+
+    /// Another household asking to share its people with this one. The web also makes and edits links, under Connected Families.
+    enum familyLink {
+        static let showOnHome = "Show people they share on your Home?"
+        static let yes = "Yes"
+        static let no = "No"
+        static let showOnHomeHint = "You can move individual people on the People page."
+        static let accept = "Accept"
+        static let decline = "Decline"
+        /// iOS only: the web lists every link under one heading.
+        static let requestHeader = "Connection Request"
+        static let declineMessage = "Nothing they chose to share will appear here."
+
+        static func from(_ name: String, to mine: String) -> String {
+            "\(name) wants to share with \(mine)"
+        }
+
+        static func shares(_ scopes: LinkScopesDTO) -> String {
+            let names = [
+                (scopes.people, "People"), (scopes.milestones, "Moments"), (scopes.photos, "Photos"),
+                (scopes.growth, "Measurements"), (scopes.activities, "Activities"),
+            ].filter(\.0).map(\.1)
+            return "They share: \(names.isEmpty ? "nothing" : names.joined(separator: ", "))."
+        }
     }
 
     enum addSheet {

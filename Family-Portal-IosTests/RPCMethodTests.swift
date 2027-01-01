@@ -22,6 +22,15 @@ struct RPCMethodTests {
         #expect(RPCMethod.rotateInviteCode.rawValue == "RotateInviteCode")
     }
 
+    @Test("Family group and link proc names match the backend")
+    func familyGroupProcNames() {
+        #expect(RPCMethod.listHouseholdPeople.rawValue == "ListHouseholdPeople")
+        #expect(RPCMethod.setPeopleExtended.rawValue == "SetPeopleExtended")
+        #expect(RPCMethod.listFamilyLinks.rawValue == "ListFamilyLinks")
+        #expect(RPCMethod.acceptFamilyLink.rawValue == "AcceptFamilyLink")
+        #expect(RPCMethod.revokeFamilyLink.rawValue == "RevokeFamilyLink")
+    }
+
     @Test("Person and timeline proc names match the backend")
     func personProcNames() {
         #expect(RPCMethod.addPerson.rawValue == "AddPerson")

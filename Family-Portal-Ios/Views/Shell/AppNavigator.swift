@@ -33,6 +33,8 @@ enum AppRoute: Hashable {
     case photos
     /// The family growth chart.
     case growth
+    /// Who is in immediate and extended family.
+    case people
     case history
     case chat
     case activities
@@ -229,6 +231,8 @@ private struct AppRouteDestination: View {
             PhotoGalleryView()
         case .growth:
             GrowthRootView()
+        case .people:
+            PeopleView()
         case .history:
             HistoryView()
         case .chat:

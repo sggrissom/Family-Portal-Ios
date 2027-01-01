@@ -28,6 +28,7 @@ struct ExploreView: View {
                 row(.books, title: Copy.nav.books, blurb: Copy.explore.books, systemImage: "book.closed")
                 // A direct visit: the server starts at the richest comparison.
                 row(.sameAge(ageMonths: nil, fromRemoteId: 0), title: Copy.nav.sameAge, blurb: Copy.explore.sameAge, systemImage: "person.2")
+                row(.people, title: Copy.nav.people, blurb: Copy.explore.people, systemImage: "person.3")
                 row(.chat, title: Copy.nav.chat, blurb: Copy.explore.chat, systemImage: "bubble.left.and.bubble.right")
                     .badge(chatService?.unreadCount ?? 0)
             }
