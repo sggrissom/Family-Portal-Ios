@@ -50,10 +50,11 @@ nonisolated enum AgeSteps {
     }
 
     /// The same-age link's path, as `sameAgePath` writes it. Portraits is the page's default, so only Details is written.
-    static func sameAgePath(ageMonths: Int?, fromPersonId: Int, view: SameAgeMode = .portraits) -> String {
+    static func sameAgePath(ageMonths: Int?, fromPersonId: Int, view: SameAgeMode = .portraits, everyone: Bool = false) -> String {
         var items: [String] = []
         if let ageMonths, ageMonths >= 0 { items.append("age=\(ageMonths)m") }
         if fromPersonId > 0 { items.append("from=\(fromPersonId)") }
+        if everyone { items.append("family=all") }
         if view == .details { items.append("view=details") }
         return items.isEmpty ? "/same-age" : "/same-age?" + items.joined(separator: "&")
     }
@@ -71,9 +72,9 @@ nonisolated enum AgeSteps {
         ageMonths > 0 && ageMonths <= 18 * 12 && (ageMonths < 24 || ageMonths % 12 == 0)
     }
 
-    /// "Everyone as newborns", "Everyone at 3 years" — `ageHeading`.
+    /// "Family as newborns", "Family at 3 years" — `ageHeading`.
     static func ageHeading(_ ageMonths: Int) -> String {
-        ageMonths <= 0 ? "Everyone as newborns" : "Everyone at \(ageTitle(ageMonths))"
+        ageMonths <= 0 ? "Family as newborns" : "Family at \(ageTitle(ageMonths))"
     }
 
     /// "3 years 4 months", "8 months", "Newborn".

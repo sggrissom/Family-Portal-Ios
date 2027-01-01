@@ -31,7 +31,7 @@ struct PersonStoryTab: View {
 
     private var today: String { WhenEntry.localDateString(Date()) }
 
-    /// Whether anyone else has a birthday to be compared at, which a chapter's "Everyone at" link needs.
+    /// Whether anyone else has a birthday to be compared at, which a chapter's "Family at" link needs.
     private var hasOthersToCompare: Bool {
         people.contains { $0.id != person.id && !$0.isPregnancy && $0.birthday != nil }
     }
@@ -258,7 +258,7 @@ struct SameAgeHighlight: View {
                 .accessibilityElement(children: .combine)
             }
             Button(Copy.sameAge.seeAll) {
-                navigator.push(.sameAge(ageMonths: response.ageMonths, fromRemoteId: remoteId, view: .details))
+                navigator.push(.sameAge(ageMonths: response.ageMonths, fromRemoteId: remoteId, view: .details, everyone: others.hasExtended))
             }
             .font(.subheadline.weight(.semibold))
             .padding(.top, 2)
