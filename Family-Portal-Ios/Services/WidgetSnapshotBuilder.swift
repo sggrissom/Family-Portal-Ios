@@ -145,6 +145,13 @@ struct WidgetSnapshotBuilder {
             uniquingKeysWith: { first, _ in first }
         )
 
+        // With nobody immediate there is no Home to match, so nothing is held back.
+        let hasImmediate = people.contains { !$0.isExtended }
+        let home = HomeRecords(milestones: milestones)
+        let extendedPhotos: Set<UUID> = hasImmediate ? Set(photos.filter { !home.includes($0) }.map(\.id)) : []
+        func isForHome(_ photo: Photo) -> Bool { !extendedPhotos.contains(photo.id) }
+        func isForHome(_ milestone: Milestone) -> Bool { !hasImmediate || home.includes(milestone.person) }
+
         var sources: [String: Photo] = [:]
 
         func item(_ photo: Photo, yearsAgo: Int?) -> WidgetItem {
@@ -159,7 +166,8 @@ struct WidgetSnapshotBuilder {
                 title: photo.title,
                 personIds: photo.taggedPeople.compactMap(Self.serverId),
                 imageFile: nil,
-                link: Self.link(photo)
+                link: Self.link(photo),
+                extended: isForHome(photo) ? nil : true
             )
         }
 
@@ -178,7 +186,8 @@ struct WidgetSnapshotBuilder {
                 title: milestone.displayText,
                 personIds: milestone.person.flatMap(Self.serverId).map { [$0] } ?? [],
                 imageFile: nil,
-                link: Self.link(milestone)
+                link: Self.link(milestone),
+                extended: isForHome(milestone) ? nil : true
             )
         }
 
@@ -199,13 +208,14 @@ struct WidgetSnapshotBuilder {
                 on: key,
                 photos: exactPhotos,
                 photoDay: { $0.photoDate.recordDayKey },
-                newerPhoto: Self.isNewer,
+                // Home's first, so the limits never spend a day on what most widgets leave out.
+                newerPhoto: { isForHome($0) == isForHome($1) ? Self.isNewer($0, $1) : isForHome($0) },
                 milestones: exactMilestones,
                 milestoneDay: { $0.date.recordDayKey }
             )
             let items = years.flatMap { year in
                 year.photos.prefix(photosPerYear).map { item($0, yearsAgo: year.yearsAgo) }
-                    + year.milestones
+                    + (year.milestones.filter { isForHome($0) } + year.milestones.filter { !isForHome($0) })
                         .prefix(milestonesPerYear)
                         .map { item($0, yearsAgo: year.yearsAgo) }
             }
@@ -219,9 +229,11 @@ struct WidgetSnapshotBuilder {
         var random = SplitMix64(seed: seed)
         let shuffledPhotos = photos.shuffled(using: &random)
         let worded = milestones.filter { !$0.descriptionText.isEmpty }.shuffled(using: &random)
-        var drawn: [WidgetItem] = shuffledPhotos.prefix(poolPhotos).map { item($0, yearsAgo: nil) }
-            + worded.filter { $0.category != .quote }.prefix(poolMilestones).map { item($0, yearsAgo: nil) }
-            + worded.filter { $0.category == .quote }.prefix(poolQuotes).map { item($0, yearsAgo: nil) }
+        let homeWorded = worded.filter { isForHome($0) }
+        // Extended people's records come in below, by person.
+        var drawn: [WidgetItem] = shuffledPhotos.filter { isForHome($0) }.prefix(poolPhotos).map { item($0, yearsAgo: nil) }
+            + homeWorded.filter { $0.category != .quote }.prefix(poolMilestones).map { item($0, yearsAgo: nil) }
+            + homeWorded.filter { $0.category == .quote }.prefix(poolQuotes).map { item($0, yearsAgo: nil) }
 
         var inPool = Set(drawn.map(\.id))
         for personId in people.compactMap(Self.serverId) {
@@ -255,9 +267,12 @@ struct WidgetSnapshotBuilder {
         }
         for item in pool { request(item) }
 
-        let widgetPeople = people
-            .compactMap { person in Self.serverId(person).map { WidgetPerson(id: $0, name: person.name.firstName) } }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let widgetPeople = FamilyGroups.immediateFirst(
+            people.sorted { $0.name.firstName.localizedStandardCompare($1.name.firstName) == .orderedAscending }
+        )
+        .compactMap { person in
+            Self.serverId(person).map { WidgetPerson(id: $0, name: person.name.firstName, extended: person.isExtended ? true : nil) }
+        }
 
         let tags = ((try? context.fetch(FetchDescriptor<FamilyTag>())) ?? [])
             .compactMap { tag in tag.serverId.map { WidgetTag(id: $0, name: tag.name) } }
@@ -282,16 +297,17 @@ struct WidgetSnapshotBuilder {
 
     // MARK: - Family ages
 
-    /// The Home strip's people — pregnancies first, then `FamilyGroups.chipOrder` — with each day's age and any birthday ahead. Worked out here because the widget has neither `FamilyStrip` nor the birthdays to run it on.
+    /// The Home strip's people, then anyone extended, marked so they show only when chosen — pregnancies first, then `FamilyGroups.chipOrder` — with each day's age and any birthday ahead. Worked out here because the widget has neither `FamilyStrip` nor the birthdays to run it on.
     func family(_ people: [Person], days: [String]) -> [WidgetFamilyMember] {
         let relations = ((try? context.fetch(FetchDescriptor<PersonRelation>())) ?? []).map(\.edge)
         let ordered = people.filter(\.isPregnancy) + FamilyGroups.chipOrder(people: people, relations: relations, ownFamilyId: ownFamilyId)
         let names = FamilyGroups.chipLabels(ordered)
+        let hasImmediate = people.contains { !$0.isExtended }
 
         return ordered.compactMap { person in
             guard let birthday = person.birthday?.recordDate else { return nil }
             let name = names[person.id] ?? person.name.firstName
-            var member = WidgetFamilyMember(personId: Self.serverId(person), name: name, ageByDay: [:])
+            var member = WidgetFamilyMember(personId: Self.serverId(person), name: name, ageByDay: [:], extended: hasImmediate && person.isExtended ? true : nil)
             for day in days {
                 guard let today = Self.recordDate(day) else { continue }
                 member.ageByDay[day] = person.isPregnancy

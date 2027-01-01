@@ -45,7 +45,9 @@ final class ActivityService {
         read(
             .getMemories,
             payload: request,
-            key: ActivitySnapshotKey(.getMemories, request.personId, request.kinds.isEmpty ? 0 : 1)
+            key: request.home
+                ? .homeMemories
+                : ActivitySnapshotKey(.getMemories, request.personId, request.kinds.isEmpty ? 0 : 1)
         )
     }
 
@@ -465,6 +467,12 @@ final class ActivityScreenState<Value: Sendable> {
     func reload() async {
         guard let read else { return }
         await refresh(read, consultingCache: false)
+    }
+
+    /// Reads again because what the server would answer has changed. A read already out may predate that, so it is sent again when it lands.
+    func invalidate() async {
+        localChanges += 1
+        await reload()
     }
 
     private func refresh(_ read: ActivityRead<Value>, consultingCache: Bool) async {
