@@ -88,6 +88,7 @@ final class SyncService {
             for item in timelineResponse.people {
                 let person = upsertPerson(item.person)
                 people.markSeen(item.person.id)
+                person.isExtended = item.person.extended
 
                 for dto in item.growthData {
                     guard !pending.deletedGrowthDataIds.contains(dto.id) else { continue }
@@ -387,11 +388,13 @@ final class SyncService {
             stated: payload.stated,
             anchorId: try resolveRelationAnchor(payload),
             additionalAnchorIds: resolveAdditionalAnchors(payload),
-            childIds: payload.childLocalIds.compactMap { findPerson(byLocalId: $0)?.serverId }
+            childIds: payload.childLocalIds.compactMap { findPerson(byLocalId: $0)?.serverId },
+            extended: payload.extended
         )
         let response: AddPersonResponseDTO = try await apiClient.callRPC(.addPerson, payload: request)
         dropPulledCopies(of: person, serverId: response.person.id)
         applyPersonDTO(response.person, to: person)
+        person.isExtended = response.person.extended
         try modelContext.save()
     }
 
@@ -429,6 +432,7 @@ final class SyncService {
         )
         let response: UpdatePersonResponseDTO = try await apiClient.callRPC(.updatePerson, payload: request)
         applyPersonDTO(response.person, to: person)
+        person.isExtended = response.person.extended
         try modelContext.save()
     }
 
@@ -707,7 +711,8 @@ final class SyncService {
             additionalAnchorLocalIds: statesRelation
                 ? additionalAnchors.filter { $0.id != anchor?.id }.map(\.id.uuidString)
                 : [],
-            childLocalIds: statesRelation && stated == .partner ? children.map(\.id.uuidString) : []
+            childLocalIds: statesRelation && stated == .partner ? children.map(\.id.uuidString) : [],
+            extended: person.isExtended
         )
 
         // The anchor is a dependency only while it is unsynced, so the create waits at the gate instead of spending a request to learn the same thing.

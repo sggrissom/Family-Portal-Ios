@@ -66,6 +66,7 @@ func dateToAPIString(_ date: Date) -> String {
 
 // MARK: - Model Apply Functions
 
+/// Leaves `isExtended` alone, since most responses carrying a person don't fill `extended` in. The callers whose response does set it themselves.
 func applyPersonDTO(_ dto: PersonDTO, to person: Person) {
     person.serverId = dto.id
     person.familyRemoteId = dto.familyId == 0 ? nil : dto.familyId

@@ -115,6 +115,7 @@ nonisolated struct CreatePersonPayload: Codable, Sendable {
     @OrZero var additionalAnchorLocalIds: [String] = []
     /// For a new partner: the anchor's children they are a parent of too, as local ids, dropped when unresolvable for the same reason as `additionalAnchorLocalIds`.
     @OrZero var childLocalIds: [String] = []
+    @OrZero var extended: Bool = false
 }
 
 nonisolated struct UpdatePersonPayload: Codable, Sendable {

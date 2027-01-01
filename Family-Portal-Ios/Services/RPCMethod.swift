@@ -20,6 +20,19 @@ nonisolated enum RPCMethod: String, Sendable, CaseIterable {
     case removeFamilyMember = "RemoveFamilyMember"
     case rotateInviteCode = "RotateInviteCode"
 
+    // MARK: - Immediate and extended family (backend/family_groups.go)
+    // Online only and never queued.
+
+    case listHouseholdPeople = "ListHouseholdPeople"
+    case setPeopleExtended = "SetPeopleExtended"
+
+    // MARK: - Family links (backend/family_link_procs.go)
+    // Online only and never queued: accepting one is a permission change.
+
+    case listFamilyLinks = "ListFamilyLinks"
+    case acceptFamilyLink = "AcceptFamilyLink"
+    case revokeFamilyLink = "RevokeFamilyLink"
+
     // MARK: - People (backend/person.go)
 
     case addPerson = "AddPerson"
