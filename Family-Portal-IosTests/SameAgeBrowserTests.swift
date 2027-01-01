@@ -54,8 +54,8 @@ struct SameAgeBrowserTests {
         return try APIClient.decode(GetSameAgeResponseDTO.self, from: Fixture.data(payload))
     }
 
-    private func browser(_ held: HeldSameAge, age: Int? = nil, from: Int = 0, mode: SameAgeMode = .portraits) -> SameAgeBrowser {
-        SameAgeBrowser(ageMonths: age, fromPersonId: from, mode: mode, fetch: held.fetch, cache: SameAgeCache(), today: { Self.today })
+    private func browser(_ held: HeldSameAge, age: Int? = nil, from: Int = 0, mode: SameAgeMode = .portraits, everyone: Bool = false) -> SameAgeBrowser {
+        SameAgeBrowser(ageMonths: age, fromPersonId: from, mode: mode, everyone: everyone, fetch: held.fetch, cache: SameAgeCache(), today: { Self.today })
     }
 
     /// Starts the first load and answers it.
@@ -209,6 +209,94 @@ struct SameAgeBrowserTests {
 
         await browser.select(12, isConnected: true)
         #expect(held.requests.count == 1)
+    }
+
+    // MARK: - More family
+
+    @Test("It starts with immediate people, and with everyone when opened that way")
+    func startsImmediate() async throws {
+        let held = HeldSameAge()
+        await started(held, browser(held), with: try response(age: 6))
+        #expect(held.requests[0].immediateOnly)
+
+        let wider = HeldSameAge()
+        await started(wider, browser(wider, everyone: true), with: try response(age: 6))
+        #expect(!wider.requests[0].immediateOnly)
+    }
+
+    @Test("More family asks for the ages again, about whoever the page was opened for")
+    func moreFamilyRediscovers() async throws {
+        let held = HeldSameAge()
+        let browser = browser(held)
+        await started(held, browser, with: try response(age: 12, available: [6: 1, 12: 1], portraits: [6: 1, 12: 1], peopleCount: 2))
+
+        let widen = Task { await browser.show(everyone: true, isConnected: true) }
+        await held.waitFor(2)
+        #expect(held.requests[1] == GetSameAgeRequestDTO(ageMonths: 12, fromPersonId: 0, today: Self.today, includeAvailableAges: true))
+        #expect(browser.everyone)
+        held.answer(1, with: try response(age: 12, from: 9, available: [3: 1, 12: 4], portraits: [3: 1, 12: 4], peopleCount: 5))
+        await widen.value
+        #expect(browser.options?.map(\.ageMonths) == [3, 12])
+        #expect(browser.peopleCount == 5)
+
+        let step = Task { await browser.select(3, isConnected: true) }
+        await held.waitFor(3)
+        #expect(held.requests[2] == GetSameAgeRequestDTO(ageMonths: 3, fromPersonId: 9, today: Self.today))
+        held.answer(2, with: try response(age: 3, from: 9))
+        await step.value
+        #expect(browser.options?.map(\.ageMonths) == [3, 12])
+    }
+
+    @Test("An age chosen before More family has loaded still asks for the ages")
+    func ageChangeDuringSwitch() async throws {
+        let held = HeldSameAge()
+        let browser = browser(held, age: 12, from: 4)
+        await started(held, browser, with: try response(age: 12, available: [12: 1], portraits: [12: 1]))
+
+        let widen = Task { await browser.show(everyone: true, isConnected: true) }
+        await held.waitFor(2)
+        let step = Task { await browser.select(6, isConnected: true) }
+        await held.waitFor(3)
+        #expect(held.requests[2] == GetSameAgeRequestDTO(ageMonths: 6, fromPersonId: 4, today: Self.today, includeAvailableAges: true))
+        held.answer(2, with: try response(age: 6, available: [6: 3], portraits: [6: 3]))
+        await step.value
+        held.answer(1, with: try response(age: 12, available: [12: 3], portraits: [12: 3]))
+        await widen.value
+
+        #expect(browser.response?.ageMonths == 6)
+        #expect(browser.options?.map(\.ageMonths) == [6])
+    }
+
+    @Test("After More family fails, trying again still asks for everyone")
+    func retryAfterFailedSwitch() async throws {
+        let held = HeldSameAge()
+        let browser = browser(held)
+        await started(held, browser, with: try response(age: 12, available: [12: 1], portraits: [12: 1]))
+
+        let widen = Task { await browser.show(everyone: true, isConnected: true) }
+        await held.waitFor(2)
+        held.fail(1)
+        await widen.value
+        #expect(browser.failure == .failed)
+
+        let retry = Task { await browser.retry(isConnected: true) }
+        await held.waitFor(3)
+        #expect(held.requests[2] == held.requests[1])
+        held.answer(2, with: try response(age: 12))
+        await retry.value
+    }
+
+    @Test("Immediate people's answer never stands in for everyone's")
+    func immediateCachedApart() throws {
+        let cache = SameAgeCache()
+        var immediate = GetSameAgeRequestDTO(ageMonths: 12, fromPersonId: 4, today: Self.today, includeAvailableAges: true)
+        immediate.immediateOnly = true
+        cache.store(try response(age: 12), for: immediate)
+
+        #expect(cache.response(for: immediate) != nil)
+        #expect(cache.response(for: GetSameAgeRequestDTO(ageMonths: 12, fromPersonId: 4, today: Self.today)) == nil)
+        immediate.includeAvailableAges = false
+        #expect(cache.response(for: immediate) != nil)
     }
 
     // MARK: - Cache

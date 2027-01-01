@@ -33,7 +33,7 @@ nonisolated enum Copy {
         static let activities = "Seasons, meets and results"
         static let interviews = "Same questions each year"
         static let books = "Turn memories into a story"
-        static let sameAge = "Everyone at one age"
+        static let sameAge = "Family at one age"
         static let chat = "Family messages"
         static let people = "Immediate and extended family"
         static let previews = "Something to look through"
@@ -877,7 +877,7 @@ nonisolated enum Copy {
         static let measuredThen = "Measured"
 
         static func othersAtAge(_ age: Int) -> String {
-            age == 0 ? "Everyone in their first year" : "Everyone at \(age)"
+            age == 0 ? "Family in their first year" : "Family at \(age)"
         }
         static let oftenWith = "Often photographed with"
         static let useAsProfilePhoto = "Use as Profile Photo"

@@ -19,8 +19,10 @@ nonisolated struct GetSameAgeRequestDTO: Encodable, Sendable, Hashable {
     let today: String
     var includeAvailableAges = false
     var details = false
+    /// Compares immediate people and whoever it was opened for. A server that predates it compares everyone.
+    var immediateOnly = false
 
-    private enum CodingKeys: String, CodingKey { case ageMonths, fromPersonId, today, includeAvailableAges, details }
+    private enum CodingKeys: String, CodingKey { case ageMonths, fromPersonId, today, includeAvailableAges, details, immediateOnly }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
@@ -34,6 +36,7 @@ nonisolated struct GetSameAgeRequestDTO: Encodable, Sendable, Hashable {
         // The Go tags' `omitempty`: a strip's request is the same body it always was.
         if includeAvailableAges { try container.encode(true, forKey: .includeAvailableAges) }
         if details { try container.encode(true, forKey: .details) }
+        if immediateOnly { try container.encode(true, forKey: .immediateOnly) }
     }
 }
 
@@ -203,8 +206,10 @@ nonisolated struct GetSameAgeResponseDTO: Decodable, Sendable {
     let portraitAges: [SameAgeOptionDTO]?
     /// Everyone with a birthday who could be compared. Nil from a server that predates it.
     let peopleCount: Int?
+    /// How many more people `immediateOnly` leaves out, the same whether or not it was sent.
+    let moreFamilyCount: Int
 
-    private enum CodingKeys: String, CodingKey { case ageMonths, fromPersonId, maxAgeMonths, rows, availableAges, portraitAges, peopleCount }
+    private enum CodingKeys: String, CodingKey { case ageMonths, fromPersonId, maxAgeMonths, rows, availableAges, portraitAges, peopleCount, moreFamilyCount }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -216,6 +221,7 @@ nonisolated struct GetSameAgeResponseDTO: Decodable, Sendable {
         availableAges = container.contains(.availableAges) ? try container.decodeList(SameAgeOptionDTO.self, forKey: .availableAges) : nil
         portraitAges = container.contains(.portraitAges) ? try container.decodeList(SameAgeOptionDTO.self, forKey: .portraitAges) : nil
         peopleCount = try container.decodeIfPresent(Int.self, forKey: .peopleCount)
+        moreFamilyCount = try container.decodeIfPresent(Int.self, forKey: .moreFamilyCount) ?? 0
     }
 }
 

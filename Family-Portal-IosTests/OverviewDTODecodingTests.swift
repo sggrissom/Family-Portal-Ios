@@ -166,6 +166,7 @@ struct OverviewDTODecodingTests {
         #expect(response.availableAges == nil)
         #expect(response.portraitAges == nil)
         #expect(response.peopleCount == nil)
+        #expect(response.moreFamilyCount == 0)
     }
 
     @Test("Discovered ages decode with their counts, and a null list is an empty one")
@@ -175,6 +176,7 @@ struct OverviewDTODecodingTests {
             "fromPersonId": 4,
             "maxAgeMonths": 120,
             "peopleCount": 3,
+            "moreFamilyCount": 2,
             "availableAges": [["ageMonths": 0, "peopleCount": 2], ["ageMonths": 3, "peopleCount": 3]],
             "portraitAges": NSNull(),
             "rows": [],
@@ -182,6 +184,7 @@ struct OverviewDTODecodingTests {
         #expect(response.availableAges == [SameAgeOptionDTO(ageMonths: 0, peopleCount: 2), SameAgeOptionDTO(ageMonths: 3, peopleCount: 3)])
         #expect(response.portraitAges == [])
         #expect(response.peopleCount == 3)
+        #expect(response.moreFamilyCount == 2)
     }
 
     @Test("A row with only a portrait has records")
@@ -209,6 +212,10 @@ struct OverviewDTODecodingTests {
         // A strip's request is the body it always was.
         #expect(birth["includeAvailableAges"] == nil)
         #expect(birth["details"] == nil)
+        #expect(birth["immediateOnly"] == nil)
+
+        let immediate = try encodeObject(GetSameAgeRequestDTO(ageMonths: 0, fromPersonId: 4, today: "2026-09-27", immediateOnly: true))
+        #expect(immediate["immediateOnly"] as? Bool == true)
     }
 
     @Test("The browse page asks for discovery, and for Details only when it is showing")
