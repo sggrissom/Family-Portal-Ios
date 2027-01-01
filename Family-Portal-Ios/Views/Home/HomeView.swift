@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// Home: the family strip, birthdays, what's in season, a featured memory, on this day, the last two weeks with older records just entered, and the quieter prompts last — the web's dashboard.
+/// Home: the immediate family's strip, birthdays, what's in season, a featured memory, on this day, the last two weeks with older records just entered, and the quieter prompts last — the web's dashboard.
 /// The strip and Recent render from the store, so they are up before the network answers. Nudges, In season and On this day come from `GetDashboard`, cached: the last good answer shows at once and is replaced when a fetch lands.
 /// A cached dashboard from an earlier day is stale in exactly the sections that name a day — a birthday "tomorrow", an event "Today" — so those three are held back until a fresh one arrives.
 struct HomeView: View {
@@ -15,6 +15,7 @@ struct HomeView: View {
     @Environment(AppNavigator.self) private var navigator
     @Environment(AddFlow.self) private var addFlow
     @Environment(ActivityService.self) private var activityService
+    @Environment(SyncService.self) private var syncService
     @Environment(\.modelContext) private var modelContext
 
     @State private var dashboard = ActivityScreenState<GetDashboardResponseDTO>()
@@ -42,7 +43,7 @@ struct HomeView: View {
                     ActivityStaleNote(fetchedAt: dashboard.fetchedAt)
                 }
 
-                familyStrip
+                lead
 
                 if let current {
                     nudges(timely(current))
@@ -74,8 +75,12 @@ struct HomeView: View {
         }
         .task {
             await memories.load(activityService.memories(GetMemoriesRequestDTO(
-                today: today, seed: visit.seed, seen: visit.seen, recentlyAdded: true
+                today: today, seed: visit.seed, seen: visit.seen, recentlyAdded: true, home: true
             )))
+        }
+        .onChange(of: syncService.familyChoiceVersion) {
+            Task { await dashboard.invalidate() }
+            Task { await memories.invalidate() }
         }
     }
 
@@ -129,9 +134,41 @@ struct HomeView: View {
 
     // MARK: - Family strip
 
-    private var familyStrip: some View {
-        let ordered = people.filter(\.isPregnancy) + FamilyGroups.chipOrder(
-            people: people,
+    @ViewBuilder
+    private var lead: some View {
+        switch HomeStrip.lead(people: people, canChoosePeople: dashboard.value?.canChoosePeople ?? false) {
+        case .people(let hasMore):
+            familyStrip(hasMore: hasMore)
+        case .choosePeople:
+            NavigationLink(value: AppRoute.people) {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Copy.home.choosePeople)
+                            .font(.headline)
+                        Text(Copy.home.choosePeopleNote)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "person.2")
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal)
+        case .moreFamily:
+            NavigationLink(Copy.home.moreFamily, value: AppRoute.people)
+                .padding(.horizontal)
+        }
+    }
+
+    private func familyStrip(hasMore: Bool) -> some View {
+        let immediate = people.filter { !$0.isExtended }
+        let ordered = immediate.filter(\.isPregnancy) + FamilyGroups.chipOrder(
+            people: immediate,
             relations: relations.map(\.edge),
             ownFamilyId: authService.currentUser?.familyId
         )
@@ -160,16 +197,13 @@ struct HomeView: View {
                     Button {
                         addFlow.open(.person)
                     } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: "plus")
-                                .font(.title3)
-                                .frame(width: 56, height: 56)
-                                .background(Color(.secondarySystemBackground), in: Circle())
-                            Text(Copy.home.addPerson)
-                                .font(.caption)
-                                .multilineTextAlignment(.center)
-                                .frame(width: 72)
-                        }
+                        stripAction(Copy.home.addPerson, systemImage: "plus")
+                    }
+                    .buttonStyle(.plain)
+                }
+                if hasMore {
+                    NavigationLink(value: AppRoute.people) {
+                        stripAction(Copy.home.moreFamily, systemImage: "person.2")
                     }
                     .buttonStyle(.plain)
                 }
@@ -203,6 +237,20 @@ struct HomeView: View {
             ?? authService.families.first { $0.id == familyId }?.name
             ?? ""
         return name.isEmpty ? "Family" : name
+    }
+
+    private func stripAction(_ title: String, systemImage: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: systemImage)
+                .font(.title3)
+                .frame(width: 56, height: 56)
+                .background(Color(.secondarySystemBackground), in: Circle())
+            Text(title)
+                .font(.caption)
+                .multilineTextAlignment(.center)
+                .frame(width: 72)
+        }
+        .contentShape(Rectangle())
     }
 
     private func stripPerson(_ person: Person, name: String) -> some View {
@@ -424,12 +472,13 @@ struct HomeView: View {
     /// The last two weeks, from the store: what was just added shows here before it has synced.
     private var recent: some View {
         let from = recentFrom
+        let home = HomeRecords(milestones: milestones)
         let records = DayRecords(
-            photos: photos.filter { $0.photoDate.recordDayKey >= from },
-            growth: growth.filter { $0.date.recordDayKey >= from },
-            milestones: milestones.filter { $0.date.recordDayKey >= from }
+            photos: photos.filter { $0.photoDate.recordDayKey >= from && home.includes($0) },
+            growth: growth.filter { $0.date.recordDayKey >= from && home.includes($0.person) },
+            milestones: milestones.filter { $0.date.recordDayKey >= from && home.includes($0.person) }
         )
-        let days = DaySummaries.summarize(records, people: people, range: .init(from: from, to: today))
+        let days = DaySummaries.summarize(records, people: people.filter { !$0.isExtended }, range: .init(from: from, to: today))
         return section(Copy.home.recent, trailing: {
             NavigationLink(value: AppRoute.history) {
                 Text(Copy.home.seeAll).font(.subheadline)

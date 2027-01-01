@@ -17,6 +17,13 @@ nonisolated struct ActivitySnapshotKey: Hashable, Sendable {
     }
 }
 
+nonisolated extension ActivitySnapshotKey {
+    static let homeMemories = ActivitySnapshotKey(.getMemories, 0, 0, 1)
+
+    /// Reads whose answers depend on who is in immediate family.
+    static let familyChoice = [ActivitySnapshotKey(.getDashboard), homeMemories, ActivitySnapshotKey(.getFamilyInterviews)]
+}
+
 nonisolated struct ActivitySnapshot<Value: Sendable>: Sendable {
     let value: Value
     let fetchedAt: Date
@@ -74,6 +81,12 @@ actor ActivitySnapshotCache {
             AppLog.activities.error(
                 "Could not cache \(key.rawValue, privacy: .public): \(String(describing: error), privacy: .public)"
             )
+        }
+    }
+
+    func remove(_ keys: [ActivitySnapshotKey]) {
+        for key in keys {
+            try? fileManager.removeItem(at: directory.appendingPathComponent(key.fileName))
         }
     }
 

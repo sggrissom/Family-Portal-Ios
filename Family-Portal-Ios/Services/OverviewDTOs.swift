@@ -132,6 +132,8 @@ nonisolated struct GetDashboardResponseDTO: Decodable, Sendable {
     let recent: DashboardRecentDTO
     /// The names of the families `people` belong to, so a strip spanning several can say whose is whose.
     @OrZero var families: [FamilyLabelDTO]
+    /// Whether the account can move people between immediate and extended family.
+    @OrZero var canChoosePeople: Bool = false
 }
 
 /// backend/person.go `FamilyLabel`.
@@ -264,6 +266,22 @@ nonisolated struct GetMemoriesRequestDTO: Encodable, Sendable, Hashable {
     var kinds: [String] = []
     var personId = 0
     var recentlyAdded = false
+    /// Only memories that belong on Home. Explore and profiles leave it off.
+    var home = false
+
+    private enum CodingKeys: String, CodingKey { case today, seed, seen, limit, kinds, personId, recentlyAdded, home }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(today, forKey: .today)
+        try container.encode(seed, forKey: .seed)
+        try container.encode(seen, forKey: .seen)
+        try container.encode(limit, forKey: .limit)
+        try container.encode(kinds, forKey: .kinds)
+        try container.encode(personId, forKey: .personId)
+        try container.encode(recentlyAdded, forKey: .recentlyAdded)
+        if home { try container.encode(true, forKey: .home) }
+    }
 }
 
 /// A record worth resurfacing. `kind` is moment, quote, artwork, interview, event or photo; the ids say where it opens — a milestone (moments, quotes, artwork, interview answers), an event, or a photo.

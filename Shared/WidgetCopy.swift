@@ -15,7 +15,7 @@ nonisolated enum WidgetCopy {
     static let noQuotesDetail = "Quotes saved in Family Record appear here."
     /// The gallery's name. The widget's kind stays `FamilyAges`, so widgets already placed survive the rename.
     static let agesName = "Family"
-    static let agesDescription = "Everyone's ages and the next birthday. Medium shows six people at a glance; choose People to pick who."
+    static let agesDescription = "Your family's ages and the next birthday. Medium shows six people at a glance; choose People to pick who."
     static let family = "Family"
     static let familySpotlight = "Family spotlight"
     static let birthdayLabel = "Birthday"

@@ -45,6 +45,10 @@ struct ImmediateFamilyTests {
         try #require(harness.context.fetch(FetchDescriptor<Person>()).first { $0.name == name })
     }
 
+    private final class Versions {
+        var seen: [Int] = []
+    }
+
     // MARK: - The roster
 
     @Test("A pull keeps each person's group")
@@ -73,6 +77,29 @@ struct ImmediateFamilyTests {
         await harness.service.pullFamilyData()
 
         #expect(try !Self.pulled(harness, "Uncle").isExtended)
+    }
+
+    @Test("A pull that finds the choice changed says so, once what it cached is dropped")
+    func changedChoiceIsAnnounced() async throws {
+        let harness = try TestSync.harness()
+        func serve(uncleExtended: Bool) {
+            harness.server.route("rpc/GetFamilyTimeline", respond: .json(Fixture.timeline([
+                Fixture.timelineItem(person: Fixture.person(id: 2, name: "Uncle", extended: uncleExtended))
+            ])))
+        }
+        harness.server.route("rpc/ListFamilyPhotos", respond: .json(Fixture.familyPhotos([])))
+        let dropped = Versions()
+        harness.service.onFamilyChoiceChanged = { dropped.seen.append(harness.service.familyChoiceVersion) }
+
+        serve(uncleExtended: false)
+        await harness.service.pullFamilyData()
+        await harness.service.pullFamilyData()
+        #expect(harness.service.familyChoiceVersion == 0)
+
+        serve(uncleExtended: true)
+        await harness.service.pullFamilyData()
+        #expect(harness.service.familyChoiceVersion == 1)
+        #expect(dropped.seen == [0])
     }
 
     @Test("Being tagged on a photo doesn't make someone immediate")
