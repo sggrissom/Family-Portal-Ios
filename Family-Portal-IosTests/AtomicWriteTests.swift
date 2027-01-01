@@ -147,17 +147,13 @@ struct AtomicWriteTests {
     func milestoneCreateCarriesTags() async throws {
         let harness = try TestSync.harness(connected: false)
         let person = try Self.person(in: harness)
-        let milestone = Milestone(descriptionText: "First steps", category: .development, date: Date())
-        milestone.person = person
-        harness.context.insert(milestone)
-        try harness.context.save()
         harness.server.route("rpc/AddMilestone", respond: .json([
             "milestone": Fixture.milestone(id: 40, personId: 12, tagIds: [3, 5])
         ]))
 
-        // Read now: the server's answer replaces the milestone's date.
-        let day = dateToAPIString(milestone.date)
-        try await harness.service.addMilestone(milestone, for: person, tagRemoteIds: [3, 5])
+        // A new moment is today unless the form says otherwise.
+        let day = WhenEntry.localDateString(Date())
+        let milestone = try await harness.saveMoment(for: person, tagRemoteIds: [3, 5])
         #expect(milestone.tagRemoteIds == [3, 5])
 
         harness.monitor.isConnected = true
@@ -166,7 +162,7 @@ struct AtomicWriteTests {
         let body = try Self.body(of: try #require(harness.server.requests(for: "rpc/AddMilestone").first))
         #expect(body["tagIds"] as? [Int] == [3, 5])
         #expect(harness.server.requests(for: "rpc/UpdateMilestoneTags").isEmpty)
-        // The server takes the date only as a recordTime; a milestone with none goes as its exact day.
+        // The server takes the date only as a recordTime.
         #expect((body["recordTime"] as? [String: Any])?["from"] as? String == day)
         #expect(body["milestoneDate"] == nil)
         #expect(body["inputType"] == nil)
@@ -186,7 +182,7 @@ struct AtomicWriteTests {
             "milestone": Fixture.milestone(id: 40, personId: 12, tagIds: [3])
         ]))
 
-        try await harness.service.updateMilestone(milestone)
+        try await harness.saveEdit(of: milestone)
         harness.monitor.isConnected = true
         await harness.service.processQueue()
 
@@ -216,7 +212,7 @@ struct AtomicWriteTests {
             "milestone": Fixture.milestone(id: 40, personId: 12)
         ]))
 
-        try await harness.service.updateMilestone(milestone)
+        try await harness.saveEdit(of: milestone)
         harness.monitor.isConnected = true
         await harness.service.processQueue()
 

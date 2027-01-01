@@ -274,6 +274,32 @@ enum TestSync {
         let service: SyncService
         let context: ModelContext
         let monitor: NetworkMonitor
+        let records: FamilyRecords
+
+        /// A new moment saved the way the form saves one, dated today.
+        @discardableResult
+        func saveMoment(
+            _ text: String = "First steps",
+            category: MilestoneCategory = .development,
+            context quoteContext: String = "",
+            for person: Person,
+            photos: [Photo]? = nil,
+            tagRemoteIds: [Int]? = nil
+        ) async throws -> Milestone {
+            var draft = MomentDraft(for: person, category: category)
+            draft.text = text
+            draft.context = quoteContext
+            draft.photos = photos
+            draft.tagRemoteIds = tagRemoteIds
+            return try await records.save(draft)
+        }
+
+        /// The moment edited the way its editor saves one, with only the attachments changed.
+        func saveEdit(of milestone: Milestone, photos: [Photo]? = nil) async throws {
+            var draft = MomentDraft(editing: milestone)
+            draft.photos = photos
+            try await records.save(draft)
+        }
     }
 
     static func harness(connected: Bool = true) throws -> Harness {
@@ -288,7 +314,8 @@ enum TestSync {
             networkMonitor: monitor,
             syncQueue: TestStore.makeQueue()
         )
-        return Harness(server: server, service: service, context: context, monitor: monitor)
+        let records = FamilyRecords(modelContext: context, sync: service)
+        return Harness(server: server, service: service, context: context, monitor: monitor, records: records)
     }
 }
 

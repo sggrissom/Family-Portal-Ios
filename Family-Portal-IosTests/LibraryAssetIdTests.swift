@@ -10,19 +10,20 @@ struct LibraryAssetIdTests {
 
     @Test("A photo picked for a milestone remembers the library asset it came from")
     func milestonePickKeepsAssetId() async throws {
-        let context = try TestStore.makeContext()
+        let harness = try TestSync.harness(connected: false)
         let artist = Person(name: "Rowan", gender: .other, birthday: Date())
-        context.insert(artist)
+        harness.context.insert(artist)
 
-        let photos = try await MilestonePhotoUploads.queue(
-            [
-                PickedMilestonePhoto(data: Data([0xFF, 0xD8]), captureDate: nil, libraryAssetId: "ABC/L0/001"),
-                PickedMilestonePhoto(data: Data([0xFF, 0xD8]), captureDate: nil),
-            ],
-            artist: artist, context: context, syncService: nil
-        )
+        var draft = MomentDraft(for: artist, category: .artwork)
+        draft.text = "Dinosaurs"
+        draft.newPhotos = [
+            PickedMilestonePhoto(data: Data([0xFF, 0xD8]), captureDate: nil, libraryAssetId: "ABC/L0/001"),
+            PickedMilestonePhoto(data: Data([0xFF, 0xD8]), captureDate: nil),
+        ]
+        try await harness.records.save(draft)
 
-        #expect(photos.map(\.libraryAssetId) == ["ABC/L0/001", nil])
+        let photos = try harness.context.fetch(FetchDescriptor<Photo>())
+        #expect(Set(photos.map(\.libraryAssetId)) == ["ABC/L0/001", nil])
     }
 
     @Test("A pull's update leaves the asset id alone")

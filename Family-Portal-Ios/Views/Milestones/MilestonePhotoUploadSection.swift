@@ -11,28 +11,6 @@ struct PickedMilestonePhoto: Identifiable {
     var libraryAssetId: String? = nil
 }
 
-enum MilestonePhotoUploads {
-    /// Turns the picks into photos tagged to the milestone's person and queues their uploads. The uploads go ahead of the milestone that attaches them, which the queue runs in order.
-    static func queue(
-        _ picked: [PickedMilestonePhoto],
-        artist: Person,
-        context: ModelContext,
-        syncService: SyncService?
-    ) async throws -> [Photo] {
-        var photos: [Photo] = []
-        for pick in picked {
-            let photo = Photo(title: "", descriptionText: "", photoDate: (pick.captureDate ?? Date()).localWallClock(), imageData: pick.data)
-            photo.libraryAssetId = pick.libraryAssetId
-            context.insert(photo)
-            photo.taggedPeople = [artist]
-            try context.save()
-            try await syncService?.uploadPhoto(photo)
-            photos.append(photo)
-        }
-        return photos
-    }
-}
-
 /// Pick new photos without leaving the milestone. Nothing is uploaded until Save.
 struct MilestonePhotoUploadSection: View {
     @Binding var picked: [PickedMilestonePhoto]

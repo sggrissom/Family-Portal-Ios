@@ -33,9 +33,6 @@ struct ArtworkTests {
         let artist = Person(name: "Rowan", gender: .other, birthday: Date())
         artist.remoteId = "12"
         harness.context.insert(artist)
-        let milestone = Milestone(descriptionText: "Drew the whole family as dinosaurs", category: category, date: Date())
-        milestone.person = artist
-        harness.context.insert(milestone)
         try harness.context.save()
         harness.server.route("api/upload-photo", respond: .json(["image": Fixture.image(id: 77, title: "")]))
         harness.server.route("rpc/AddMilestone", respond: .json([
@@ -43,11 +40,14 @@ struct ArtworkTests {
                                            category: category.rawValue, photoIds: [77])
         ]))
 
-        let photos = try await MilestonePhotoUploads.queue(
-            [PickedMilestonePhoto(data: Data([0xFF, 0xD8]), captureDate: Date(timeIntervalSince1970: 1_700_000_000))],
-            artist: artist, context: harness.context, syncService: harness.service
-        )
-        try await harness.service.addMilestone(milestone, for: artist, photos: photos)
+        var draft = MomentDraft(for: artist, category: category)
+        draft.text = "Drew the whole family as dinosaurs"
+        draft.newPhotos = [PickedMilestonePhoto(data: Data([0xFF, 0xD8]), captureDate: Date(timeIntervalSince1970: 1_700_000_000))]
+        try await harness.records.save(draft)
+        let photos = try harness.context.fetch(FetchDescriptor<Photo>())
+        #expect(photos.count == 1)
+        // The upload is queued ahead of the moment that attaches it.
+        #expect(await harness.service.syncQueue.allOperations().map(\.type) == [.uploadPhoto, .createMilestone])
         #expect(photos.first?.taggedPeople.map(\.id) == [artist.id])
         #expect(photos.first?.photoDate == Date(timeIntervalSince1970: 1_700_000_000).localWallClock())
 

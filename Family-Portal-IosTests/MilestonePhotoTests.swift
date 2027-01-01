@@ -68,10 +68,10 @@ struct MilestonePhotoTests {
         let scene = try Self.scene(in: harness)
         Self.routeAdd(harness, photoIds: [77, 78])
 
-        try await harness.service.addMilestone(scene.milestone, for: scene.person, photos: scene.photos)
+        let milestone = try await harness.saveMoment(for: scene.person, photos: scene.photos)
 
         // The badge on the row has to appear at save, not at the next pull.
-        #expect(scene.milestone.photoRemoteIds == [77, 78])
+        #expect(milestone.photoRemoteIds == [77, 78])
 
         harness.monitor.isConnected = true
         await harness.service.processQueue()
@@ -87,7 +87,7 @@ struct MilestonePhotoTests {
         let scene = try Self.scene(in: harness)
         Self.routeAdd(harness, photoIds: [])
 
-        try await harness.service.addMilestone(scene.milestone, for: scene.person)
+        try await harness.saveMoment(for: scene.person)
 
         harness.monitor.isConnected = true
         await harness.service.processQueue()
@@ -102,13 +102,13 @@ struct MilestonePhotoTests {
         let scene = try Self.scene(in: harness)
         Self.routeAdd(harness, photoIds: [77])
 
-        try await harness.service.addMilestone(scene.milestone, for: scene.person, photos: scene.photos)
+        let milestone = try await harness.saveMoment(for: scene.person, photos: scene.photos)
 
         harness.monitor.isConnected = true
         await harness.service.processQueue()
 
-        #expect(scene.milestone.remoteId == "40")
-        #expect(scene.milestone.photoRemoteIds == [77])
+        #expect(milestone.remoteId == "40")
+        #expect(milestone.photoRemoteIds == [77])
     }
 
     // MARK: - Update
@@ -121,7 +121,7 @@ struct MilestonePhotoTests {
         try harness.context.save()
         Self.routeUpdate(harness, photoIds: [])
 
-        try await harness.service.updateMilestone(scene.milestone, photos: [])
+        try await harness.saveEdit(of: scene.milestone, photos: [])
 
         #expect(scene.milestone.photoRemoteIds.isEmpty)
 
@@ -141,7 +141,7 @@ struct MilestonePhotoTests {
         try harness.context.save()
         Self.routeUpdate(harness, photoIds: [77, 78])
 
-        try await harness.service.updateMilestone(scene.milestone)
+        try await harness.saveEdit(of: scene.milestone)
 
         harness.monitor.isConnected = true
         await harness.service.processQueue()
@@ -159,7 +159,7 @@ struct MilestonePhotoTests {
         try harness.context.save()
         Self.routeUpdate(harness, photoIds: [78])
 
-        try await harness.service.updateMilestone(scene.milestone, photos: [scene.photos[1]])
+        try await harness.saveEdit(of: scene.milestone, photos: [scene.photos[1]])
 
         harness.monitor.isConnected = true
         await harness.service.processQueue()
@@ -176,10 +176,10 @@ struct MilestonePhotoTests {
         let scene = try Self.scene(in: harness, photoRemoteIds: ["77", nil])
         Self.routeAdd(harness, photoIds: [77])
 
-        try await harness.service.addMilestone(scene.milestone, for: scene.person, photos: scene.photos)
+        let milestone = try await harness.saveMoment(for: scene.person, photos: scene.photos)
 
         // Only the photo that has an id can be shown yet.
-        #expect(scene.milestone.photoRemoteIds == [77])
+        #expect(milestone.photoRemoteIds == [77])
 
         harness.monitor.isConnected = true
         await harness.service.processQueue()
@@ -198,7 +198,7 @@ struct MilestonePhotoTests {
         let scene = try Self.scene(in: harness)
         Self.routeAdd(harness, photoIds: [78])
 
-        try await harness.service.addMilestone(scene.milestone, for: scene.person, photos: scene.photos)
+        let milestone = try await harness.saveMoment(for: scene.person, photos: scene.photos)
 
         harness.context.delete(scene.photos[0])
         try harness.context.save()
@@ -209,7 +209,7 @@ struct MilestonePhotoTests {
         // The milestone is still worth writing; the photo is not there to attach.
         let body = try Self.body(of: try #require(harness.server.requests(for: "rpc/AddMilestone").first))
         #expect(body["photoIds"] as? [Int] == [78])
-        #expect(scene.milestone.remoteId == "40")
+        #expect(milestone.remoteId == "40")
     }
 
     // MARK: - Queue durability
