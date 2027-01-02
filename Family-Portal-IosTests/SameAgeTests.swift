@@ -81,6 +81,22 @@ struct SameAgeTests {
         #expect(SameAgeText.when(row, ageMonths: 40, today: today) == Copy.sameAge.now)
     }
 
+    @Test("Nobody who has died is that age now, or has an age afterwards")
+    func afterDeath() throws {
+        let row = try APIClient.decode(SameAgeRowDTO.self, from: Fixture.data([
+            "person": Fixture.person(id: 4, birthday: "2020-08-04T00:00:00Z", died: true, statedDeath: ["kind": "month", "value": "2023-11"]),
+            "date": "2023-12-04T00:00:00Z",
+            "height": NSNull(),
+            "weight": NSNull(),
+            "milestones": [],
+            "photoIds": [],
+        ]))
+        let today = ISO8601DateFormatter().date(from: "2023-12-20T12:00:00Z")!
+        #expect(SameAgeText.when(row, ageMonths: 40, today: today) == "Dec 2023")
+        #expect(SameAgeText.actualAge(row, at: today) == "")
+        #expect(SameAgeText.actualAge(row, at: ISO8601DateFormatter().date(from: "2023-11-30T00:00:00Z")!) != "")
+    }
+
     @Test("Measurements read at the age they were taken")
     func measurements() throws {
         #expect(SameAgeText.measurements(try row(date: "2023-12-04T00:00:00Z")) == "3 ft 2.5 in")

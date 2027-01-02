@@ -14,11 +14,14 @@ struct SyncMappersTests {
         #expect(StatedRelation.parent.rawValue == 2)
         #expect(StatedRelation.sibling.rawValue == 3)
         #expect(StatedRelation.partner.rawValue == 4)
+        #expect(StatedRelation.formerPartner.rawValue == 5)
+        #expect(RelationKind.formerPartner.rawValue == 3)
     }
 
     @Test("Every relation wording names a real edge kind")
     func relationOptionsAreStated() {
-        #expect(RelationOption.all.count == 12)
+        #expect(RelationOption.all.count == 15)
+        #expect(RelationOption.offered(formerPartners: false).count == 12)
         #expect(RelationOption.all.allSatisfy { $0.stated != .none })
         // A gendered word states the gender too, so the form can stop asking twice.
         #expect(RelationOption.all.first { $0.label == "daughter" }?.gender == .female)

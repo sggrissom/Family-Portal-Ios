@@ -141,4 +141,31 @@ struct RelationGraphTests {
         #expect(RelationGraph.partnerChildren(Self.edges, stated: .sibling, anchorId: Id.steven).isEmpty)
         #expect(RelationGraph.partnerChildren(Self.edges, stated: nil, anchorId: Id.steven).isEmpty)
     }
+
+    // MARK: - Former partners
+
+    // Jo is Steven's former partner, and nobody has said who Ben's other parent is.
+    private static let jo = 6
+    private static let parted = edges + [RelationEdge(id: 6, fromId: jo, toId: Id.steven, kind: .formerPartner)]
+
+    @Test("Former partners read from either end and are not partners")
+    func formerPartners() {
+        #expect(RelationGraph.formerPartners(Self.parted, of: Id.steven) == [Self.jo])
+        #expect(RelationGraph.formerPartners(Self.parted, of: Self.jo) == [Id.steven])
+        #expect(RelationGraph.partners(Self.parted, of: Id.steven) == [Id.ruth])
+    }
+
+    @Test("A child's other parent may be a former partner, but only a partner is preselected")
+    func formerPartnerAsCoParent() {
+        let suggestions = RelationGraph.coAnchorSuggestions(Self.parted, stated: .child, personId: 0, anchorId: Id.steven)
+        #expect(suggestions.map(\.anchorId) == [Id.ruth, Self.jo])
+        #expect(suggestions.map(\.defaultChecked) == [true, false])
+    }
+
+    @Test("A former partner starts as the parent only of children without two")
+    func formerPartnerChildren() {
+        #expect(RelationGraph.partnerChildren(Self.edges, stated: .formerPartner, anchorId: Id.steven) == [Id.mia, Id.ben])
+        #expect(RelationGraph.tickedPartnerChildren(Self.edges, stated: .formerPartner, anchorId: Id.steven) == [Id.ben])
+        #expect(RelationGraph.tickedPartnerChildren(Self.edges, stated: .partner, anchorId: Id.steven) == [Id.mia, Id.ben])
+    }
 }

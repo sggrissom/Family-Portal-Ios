@@ -205,7 +205,7 @@ enum DaySummaries {
         to: String,
         maxAge: Int = .max
     ) -> [String: [DayBirthday]] {
-        let born: [(Person, DateComponents, lastDay: String)] = people.compactMap { person in
+        let born: [(Person, DateComponents, String)] = people.compactMap { person in
             guard !person.isPregnancy, let birthday = person.birthday else { return nil }
             let lastDay = Self.date(of: to).map { person.life.lastAgedDay($0).recordDayKey }
             return (person, birthday.recordDay, lastDay ?? to)
