@@ -305,15 +305,12 @@ struct WidgetSnapshotBuilder {
         let hasImmediate = people.contains { !$0.isExtended }
 
         return ordered.compactMap { person in
-            guard let birthday = person.birthday?.recordDate else { return nil }
             let name = names[person.id] ?? person.name.firstName
             var member = WidgetFamilyMember(personId: Self.serverId(person), name: name, ageByDay: [:], extended: hasImmediate && person.isExtended ? true : nil)
             for day in days {
                 guard let today = Self.recordDate(day) else { continue }
-                member.ageByDay[day] = person.isPregnancy
-                    ? FamilyStrip.dueSummary(dueDate: birthday, today: today)
-                    : FamilyStrip.compactAge(birthday: birthday, today: today)
-                if !person.isPregnancy, let ahead = Self.nextBirthday(birthday, from: today),
+                member.ageByDay[day] = PersonAge.note(person.birth, isPregnancy: person.isPregnancy, today: today)
+                if let birthday = person.fullBirthday, let ahead = Self.nextBirthday(birthday, from: today),
                    ahead.inDays <= WidgetCopy.birthdayLookaheadDays {
                     member.birthdayByDay[day] = WidgetBirthday(
                         inDays: ahead.inDays,

@@ -46,7 +46,7 @@ struct InterviewSetupView: View {
 
     private func form(_ setup: GetInterviewSetupResponseDTO) -> some View {
         let name = setup.person.name.firstName
-        let age = Interviews.ageYears(birthday: setup.person.birthday, at: date.localRecordDay())
+        let age = Interviews.ageYears(birthday: setup.person.fullBirthday, at: date.localRecordDay())
         let count = setup.questions.filter { checked.contains(Interviews.ref($0)) }.count + oneOffs.count
         let hasInProgress = setup.inProgress.id > 0
         return Form {
@@ -70,7 +70,9 @@ struct InterviewSetupView: View {
                 DatePicker(Copy.interview.setup.date, selection: $date, in: ...Date(), displayedComponents: .date)
                 Toggle(Copy.interview.setup.showPrevious, isOn: $showsPrevious)
             } footer: {
-                Text(Copy.interview.setup.age(name, age))
+                if let age {
+                    Text(Copy.interview.setup.age(name, age))
+                }
             }
 
             Section {
@@ -174,7 +176,7 @@ struct InterviewSetupView: View {
 
     /// Checks the questions that suit the child's age on the chosen day — redone whenever the date moves, as the web does.
     private func checkForAge(_ setup: GetInterviewSetupResponseDTO) {
-        let age = Interviews.ageYears(birthday: setup.person.birthday, at: date.localRecordDay())
+        let age = Interviews.ageYears(birthday: setup.person.fullBirthday, at: date.localRecordDay())
         checked = Set(setup.questions.filter { Interviews.fits($0, age: age) }.map { Interviews.ref($0) })
     }
 

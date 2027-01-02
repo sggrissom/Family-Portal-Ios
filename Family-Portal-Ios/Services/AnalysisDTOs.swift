@@ -83,6 +83,12 @@ nonisolated struct PortraitPhotoDTO: Decodable, Sendable {
     /// The month under two, the year (in months) after, or -1 without a birthday.
     let ageMonths: Int
     let year: Int
+
+    /// The label under a growing-up face: the age, or the year when it isn't known.
+    func label(birth: StatedDate?) -> String {
+        let age = RecordAge.text(birth, recordTime: nil, date: date, style: .years)
+        return age.isEmpty ? String(year) : age
+    }
 }
 
 nonisolated struct OftenWithDTO: Decodable, Sendable {
@@ -100,11 +106,6 @@ nonisolated struct GetPersonPhotoInsightsResponseDTO: Decodable, Sendable {
     @OrZero var oftenWith: [OftenWithDTO]
     /// A face to show in place of the initials when the person has no profile photo. A suggestion only; never stored.
     let header: PortraitPhotoDTO?
-
-    /// The label under a growing-up face: the age, or the year for someone with no birthday.
-    static func label(for portrait: PortraitPhotoDTO) -> String {
-        portrait.ageMonths < 0 ? String(portrait.year) : AgeSteps.ageTitle(portrait.ageMonths)
-    }
 }
 
 // MARK: - Photos: place and tag suggestions (backend/places.go, backend/tag_suggestions.go)

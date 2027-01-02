@@ -37,14 +37,22 @@ struct NewBookView: View {
 
     /// People of this household with a birthday that has arrived — the server refuses a book about anybody else.
     private var people: [Candidate] {
-        let ownFamily = authService.currentUser?.familyId
-        return allPeople.compactMap { person in
-            guard let id = person.serverId, let birthday = person.birthday, !person.isPregnancy else { return nil }
-            if let ownFamily, (person.familyRemoteId ?? ownFamily) != ownFamily { return nil }
+        allPeople.compactMap { person in
+            guard let id = person.serverId, let birthday = person.fullBirthday else { return nil }
+            guard isOwn(person) else { return nil }
             let day = birthday.recordDayKey
             guard day <= today else { return nil }
             return Candidate(id: id, name: person.name, birthday: day)
         }
+    }
+
+    private var undated: [Person] {
+        allPeople.filter { isOwn($0) && $0.lacksFullBirthday }
+    }
+
+    private func isOwn(_ person: Person) -> Bool {
+        guard let ownFamily = authService.currentUser?.familyId else { return true }
+        return (person.familyRemoteId ?? ownFamily) == ownFamily
     }
 
     private var chosen: [Candidate] {
@@ -187,7 +195,7 @@ struct NewBookView: View {
 
     private var peopleSection: some View {
         Section {
-            if people.isEmpty {
+            if people.isEmpty && undated.isEmpty {
                 Text("Add someone with a birthday first.").foregroundStyle(.secondary)
             }
             ForEach(people) { person in
@@ -204,6 +212,7 @@ struct NewBookView: View {
                 }
                 .accessibilityAddTraits(personIds.contains(person.id) ? .isSelected : [])
             }
+            FullBirthdayNote(people: undated)
             if !preset.isSingle && chosen.count > 1 {
                 Picker("Which photos", selection: $match) {
                     Text("Photos of any of them").tag("any")

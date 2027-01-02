@@ -213,8 +213,8 @@ struct MeasurementInsightsView: View {
         if let person, !person.isPregnancy {
             ContextSection("Compared to Family", kind: .family) {
                 VStack(alignment: .leading, spacing: 12) {
-                    if person.birthday == nil {
-                        familyNote("Add a birthday for \(person.name) to see percentiles and how they compare to the rest of the family.")
+                    if person.lacksFullBirthday {
+                        FullBirthdayNote(people: [person])
                     } else if let family = reading.family(people: people, relations: relations) {
                         familyComparisons(family, for: person)
                     } else {

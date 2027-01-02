@@ -191,15 +191,25 @@ nonisolated struct BookPersonDTO: Decodable, Sendable {
     let id: Int
     @OrZero var name: String
     @OrZero var birthday: String
+    /// Absent from a server that only knows full birthdays.
+    var statedBirth: StatedDate?
     @OrZero var isPregnancy: Bool
     @OrZero var profilePhotoId: Int
 
-    init(id: Int, name: String, birthday: String, isPregnancy: Bool = false, profilePhotoId: Int = 0) {
+    init(id: Int, name: String, birthday: String, statedBirth: StatedDate? = nil, isPregnancy: Bool = false, profilePhotoId: Int = 0) {
         self.id = id
         _name = OrZero(wrappedValue: name)
         _birthday = OrZero(wrappedValue: birthday)
+        self.statedBirth = statedBirth
         _isPregnancy = OrZero(wrappedValue: isPregnancy)
         _profilePhotoId = OrZero(wrappedValue: profilePhotoId)
+    }
+
+    /// What an age counts from: nothing for an expected baby or an unknown birth date.
+    var anchorBirth: StatedDate? {
+        let day = StatedDate(kind: .day, value: String(birthday.prefix(10)))
+        let birth = statedBirth.flatMap { $0.isValid ? $0 : nil } ?? day
+        return isPregnancy || birth.days == nil ? nil : birth
     }
 }
 

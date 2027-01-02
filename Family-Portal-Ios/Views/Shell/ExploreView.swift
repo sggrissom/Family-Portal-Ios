@@ -89,10 +89,10 @@ struct ExploreView: View {
 
     // MARK: - Previews
 
-    private var memoryPeople: [Int: (name: String, birthday: Date?)] {
-        var byId: [Int: (name: String, birthday: Date?)] = [:]
+    private var memoryPeople: [Int: (name: String, birth: StatedDate?)] {
+        var byId: [Int: (name: String, birth: StatedDate?)] = [:]
         for person in people {
-            if let id = person.serverId { byId[id] = (person.name, person.isPregnancy ? nil : person.birthday) }
+            if let id = person.serverId { byId[id] = (person.name, person.anchorBirth) }
         }
         return byId
     }
@@ -106,7 +106,7 @@ struct ExploreView: View {
             ownFamilyId: authService.currentUser?.familyId
         )
         .compactMap { person in
-            guard let serverId = person.serverId, let birthday = person.birthday, birthday <= cutoff else { return nil }
+            guard let serverId = person.serverId, let birthday = person.fullBirthday, birthday <= cutoff else { return nil }
             return (person.id, serverId, person.name)
         }
     }

@@ -61,7 +61,7 @@ struct PastInterviewView: View {
             }
 
             Section(Copy.interview.past.when) {
-                WhenControl(entry: $when, birthday: setup.person.birthday)
+                WhenControl(entry: $when, birthday: setup.person.fullBirthday)
             }
 
             ForEach(Interviews.sections(shown), id: \.self) { section in
@@ -134,7 +134,7 @@ struct PastInterviewView: View {
         loadError = nil
         do {
             let response = try await service.setup(personId: personId)
-            if setup == nil, response.person.birthday.isServerZero {
+            if setup == nil, response.person.fullBirthday == nil {
                 when = WhenEntry(mode: .date)
             }
             setup = response
@@ -144,7 +144,7 @@ struct PastInterviewView: View {
     }
 
     private func save(_ setup: GetInterviewSetupResponseDTO) async {
-        if let problem = when.problem(birthday: setup.person.birthday.serverDate) {
+        if let problem = when.problem(birthday: setup.person.fullBirthday) {
             saveError = problem
             return
         }

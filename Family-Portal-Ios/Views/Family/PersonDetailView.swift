@@ -168,9 +168,9 @@ struct PersonDetailView: View {
                 }
                 .accessibilityLabel("\(person.name), switch person")
 
-                if let birthday = person.birthday {
-                    let age = AgeCalculator.age(from: birthday, isPregnancy: person.isPregnancy)
-                    Text("\(age) · \(Copy.person.born(birthday.displayDay().formatted(date: .long, time: .omitted)))")
+                let age = PersonAge.profileLine(person.birth, isPregnancy: person.isPregnancy)
+                if !age.isEmpty {
+                    Text(age)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -221,10 +221,11 @@ struct PersonDetailView: View {
     private func tabs(for person: Person) -> [PersonTab] {
         let shown = ProfileTabs.tabs(ProfileTabs.Content(
             isPregnancy: person.isPregnancy,
-            hasBirthday: person.birthday != nil,
+            hasBirthday: person.fullBirthday != nil,
             quotes: person.milestones.filter { $0.category == .quote }.count,
             artwork: person.milestones.filter { $0.category == .artwork }.count,
             interviews: interviewCount(person),
+            measurements: person.growthData.count,
             seasons: season.value?.seasons.count ?? 0
         ))
         return PersonTab.allCases.filter { shown.contains($0) || $0 == tab }

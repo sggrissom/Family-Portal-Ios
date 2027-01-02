@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// **Family at {age}** — the family side by side at one age, from `GetSameAge`. A port of the web's `same-age.tsx`.
@@ -7,6 +8,7 @@ struct SameAgeView: View {
     @State private var browser: SameAgeBrowser
     @State private var isPickingAge = false
 
+    @Query(sort: \Person.name) private var people: [Person]
     @Environment(NetworkMonitor.self) private var network
 
     init(ageMonths: Int? = nil, fromRemoteId: Int = 0, view: SameAgeMode = .portraits, everyone: Bool = false) {
@@ -33,6 +35,11 @@ struct SameAgeView: View {
                             .opacity(browser.isLoading ? 0.5 : 1)
                             .animation(.default, value: browser.isLoading)
                     }
+                    FullBirthdayNote(people: Self.notCompared(
+                        people,
+                        everyone: browser.everyone || response.moreFamilyCount == 0,
+                        fromPersonId: browser.fromPersonId
+                    ))
                 } else if let failure = browser.failure {
                     unavailable(failure)
                 } else {
@@ -61,6 +68,11 @@ struct SameAgeView: View {
                 }
             }
         }
+    }
+
+    /// The people the page would compare if their full birthday were known. Extended people count once it shows them, or has no more family to offer.
+    static func notCompared(_ people: [Person], everyone: Bool, fromPersonId: Int) -> [Person] {
+        people.filter { $0.lacksFullBirthday && (everyone || !$0.isExtended || $0.serverId == fromPersonId) }
     }
 
     private func go(to age: Int) {

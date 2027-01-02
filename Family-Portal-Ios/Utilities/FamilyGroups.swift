@@ -192,19 +192,10 @@ enum FamilyGroups {
         return labels
     }
 
-    /// Oldest first. A person with no birthday sorts last, then by name so the order is stable.
+    /// Oldest first, by the earliest day each birth date allows. Someone whose birth date is unknown sorts last; names settle the rest.
     static func isOlder(_ left: Person, _ right: Person) -> Bool {
-        switch (left.birthday, right.birthday) {
-        case let (leftBirthday?, rightBirthday?):
-            if leftBirthday != rightBirthday { return leftBirthday < rightBirthday }
-            return left.name.localizedCaseInsensitiveCompare(right.name) == .orderedAscending
-        case (nil, nil):
-            return left.name.localizedCaseInsensitiveCompare(right.name) == .orderedAscending
-        case (nil, _?):
-            return false
-        case (_?, nil):
-            return true
-        }
+        StatedDate.isEarlier(left.birth, right.birth)
+            ?? (left.name.localizedCaseInsensitiveCompare(right.name) == .orderedAscending)
     }
 }
 

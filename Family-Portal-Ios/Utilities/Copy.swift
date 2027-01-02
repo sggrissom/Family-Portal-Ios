@@ -873,11 +873,9 @@ nonisolated enum Copy {
 
         static let matchesTitle = "The same moment in the family"
 
-        /// "Clara at 14 months" — first name only, as the web writes it; the age is left off for someone with no birthday.
-        static func match(name: String, ageMonths: Int) -> String {
-            let first = name.firstName
-            guard ageMonths >= 0 else { return first }
-            return ageMonths == 0 ? "\(first) at birth" : "\(first) at \(AgeSteps.ageTitle(ageMonths))"
+        /// "Clara at 14 mo" — first name only, as the web writes it, and no age when it isn't known.
+        static func match(name: String, age: String) -> String {
+            age.isEmpty ? name.firstName : "\(name.firstName) \(atAge(age))"
         }
     }
 
@@ -1205,8 +1203,8 @@ nonisolated enum Copy {
             static let due = "Due soon"
             static let view = "See answers"
             static let never = "No interviews yet"
-            static func last(age: Int, date: String, count: Int) -> String {
-                "Last at \(age), \(date)\(count > 1 ? " · \(count) interviews" : "")"
+            static func last(age: Int?, date: String, count: Int) -> String {
+                "Last \(age.map { "at \($0)," } ?? "on") \(date)\(count > 1 ? " · \(count) interviews" : "")"
             }
             static let others = "Everyone else"
             static let empty = "Add family members to interview them."
@@ -1244,6 +1242,7 @@ nonisolated enum Copy {
             static let question = "Question"
             static let who = "Who to compare"
             static func atAge(_ age: Int) -> String { "At \(age)" }
+            static let noAge = "Age not known"
             static let allSame = "Everyone said the same thing."
             static let noAnswers = "Nobody has answered this one yet."
             static let empty = "There are no interview answers to compare yet."

@@ -41,7 +41,7 @@ struct AddMeasurementView: View {
 
     /// The day being recorded, for the age line and the units. Falls back to today while the entry has a problem.
     private var date: Date {
-        when.resolvedDate(birthday: person?.birthday) ?? Date().localRecordDay()
+        when.resolvedDate(birthday: person?.fullBirthday) ?? Date().localRecordDay()
     }
 
     /// `nil` opens the form with the remembered person preselected, as a visible chip. A caller standing on somebody names them.
@@ -62,7 +62,7 @@ struct AddMeasurementView: View {
                 }
 
                 Section {
-                    WhenControl(entry: $when, birthday: person?.birthday)
+                    WhenControl(entry: $when, birthday: person?.fullBirthday, hasPerson: person != nil)
                         .id(person?.id)
                 }
 
@@ -194,9 +194,9 @@ struct AddMeasurementView: View {
         unitsFor = person.id
         let prefs = defaults.unitPrefs
         let key = person.id.uuidString
-        let ageMonths = person.birthday.map { AgeSteps.monthsOld(birthday: $0, at: date) }
+        let ageMonths = person.fullBirthday.map { AgeSteps.monthsOld(birthday: $0, at: date) }
         entry.heightUnit = Checkup.defaultHeightUnit(prefs, personKey: key, personGrowth: person.growthData)
-        entry.weightUnit = Checkup.defaultWeightUnit(prefs, personKey: key, ageMonths: person.isPregnancy ? nil : ageMonths)
+        entry.weightUnit = Checkup.defaultWeightUnit(prefs, personKey: key, ageMonths: ageMonths)
     }
 
     // MARK: - Saving
@@ -206,7 +206,7 @@ struct AddMeasurementView: View {
             error = Copy.measurement.pickPerson
             return
         }
-        if let problem = when.problem(birthday: person.birthday) {
+        if let problem = when.problem(birthday: person.fullBirthday) {
             error = problem
             return
         }
@@ -215,14 +215,14 @@ struct AddMeasurementView: View {
             error = problem
             return
         }
-        guard let date = when.resolvedDate(birthday: person.birthday) else {
+        guard let date = when.resolvedDate(birthday: person.fullBirthday) else {
             error = "Enter an age in years"
             return
         }
         // Far outside the range for the age, or a big jump: probably a typo or the wrong unit. Said once; a second Save keeps it.
         let warning = Checkup.plausibilityWarning(
             checked.measurements,
-            ageMonths: person.isPregnancy ? nil : person.birthday.map { Double(AgeSteps.monthsOld(birthday: $0, at: date)) },
+            ageMonths: person.fullBirthday.map { Double(AgeSteps.monthsOld(birthday: $0, at: date)) },
             gender: person.gender,
             growth: person.growthData,
             now: Date()

@@ -4,17 +4,15 @@ import SwiftUI
 /// Callers key it with `.id(person?.id)`: an age is resolved against the birthday it was handed, so a control carried over to somebody else would hold a date worked out from the wrong one.
 struct WhenControl: View {
     @Binding var entry: WhenEntry
-    /// The person's birthday. By age… is offered only when there is one to count from.
+    /// The full birthday an age counts from. Without one, By age… says what is missing.
     let birthday: Date?
-
-    private var modes: [WhenMode] {
-        birthday == nil ? [.today, .yesterday, .date] : WhenMode.allCases
-    }
+    /// False until somebody is chosen, when there is nobody to ask a birthday of.
+    var hasPerson = true
 
     var body: some View {
         LabeledContent(Copy.when.label) {
             Menu {
-                ForEach(modes) { mode in
+                ForEach(WhenMode.allCases) { mode in
                     Button {
                         choose(mode)
                     } label: {
@@ -55,7 +53,12 @@ struct WhenControl: View {
             Stepper(value: Binding(get: { entry.ageMonths ?? 0 }, set: { entry.ageMonths = $0 }), in: 0...11) {
                 LabeledContent(Copy.when.months, value: "\(entry.ageMonths ?? 0)")
             }
-            if let birthday, let resolved = entry.resolvedDate(birthday: birthday) {
+            if birthday == nil {
+                if hasPerson {
+                    Text(Copy.when.needsFullBirthday)
+                        .foregroundStyle(.red)
+                }
+            } else if let birthday, let resolved = entry.resolvedDate(birthday: birthday) {
                 if resolved > Date().localRecordDay() {
                     Text(Copy.when.ageInFuture)
                         .foregroundStyle(.red)

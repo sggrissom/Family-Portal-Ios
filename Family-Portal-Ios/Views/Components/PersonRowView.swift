@@ -4,8 +4,8 @@ struct PersonRowView: View {
     let name: String
     /// The server's wording for how this person relates to the signed-in account's own person. `nil` for anyone the relationship graph doesn't reach, which leaves the age standing alone rather than showing a placeholder.
     let relationship: String?
-    let birthday: Date?
-    /// Travels with `birthday`, which it qualifies: the same date is a due date or a birth date depending on it.
+    let birth: StatedDate
+    /// Travels with `birth`, which it qualifies: the same date is a due date or a birth date depending on it.
     let isPregnancy: Bool
     let profilePhotoRemoteId: Int?
     let crop: ProfilePhotoCrop
@@ -14,7 +14,7 @@ struct PersonRowView: View {
     init(
         name: String,
         relationship: String?,
-        birthday: Date?,
+        birth: StatedDate,
         isPregnancy: Bool = false,
         profilePhotoRemoteId: Int?,
         crop: ProfilePhotoCrop = .centered,
@@ -22,7 +22,7 @@ struct PersonRowView: View {
     ) {
         self.name = name
         self.relationship = relationship
-        self.birthday = birthday
+        self.birth = birth
         self.isPregnancy = isPregnancy
         self.profilePhotoRemoteId = profilePhotoRemoteId
         self.crop = crop
@@ -33,7 +33,7 @@ struct PersonRowView: View {
         self.init(
             name: person.name,
             relationship: person.relationship,
-            birthday: person.birthday,
+            birth: person.birth,
             isPregnancy: person.isPregnancy,
             profilePhotoRemoteId: person.profilePhotoId,
             crop: ProfilePhotoCrop(
@@ -45,16 +45,8 @@ struct PersonRowView: View {
         )
     }
 
-    private var ageText: String? {
-        guard let birthday else { return nil }
-        if isPregnancy {
-            // "Age 32 weeks" reads badly for someone not yet born.
-            return AgeCalculator.age(from: birthday, isPregnancy: true)
-        }
-        return "Age \(AgeCalculator.age(from: birthday))"
-    }
-
     var body: some View {
+        let age = PersonAge.note(birth, isPregnancy: isPregnancy)
         HStack(spacing: 12) {
             PersonAvatarView(
                 name: name,
@@ -74,8 +66,8 @@ struct PersonRowView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    if let ageText {
-                        Text(ageText)
+                    if !age.isEmpty {
+                        Text(age)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

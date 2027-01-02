@@ -48,9 +48,10 @@ enum Interviews {
         fold(milestones, interviewId: \.interviewId, order: \.id)
     }
 
-    /// Whole years old on a record day — `ageYearsAt`, read in UTC because both dates are record dates. Never negative.
-    static func ageYears(birthday: Date?, at date: Date) -> Int {
-        guard let birthday, date >= birthday else { return 0 }
+    /// Whole years old on a record day — `interviewAge`, read in UTC because both dates are record dates. Never negative, and `nil` without a full birthday.
+    static func ageYears(birthday: Date?, at date: Date) -> Int? {
+        guard let birthday else { return nil }
+        guard date >= birthday else { return 0 }
         let b = birthday.recordDay
         let d = date.recordDay
         var years = (d.year ?? 0) - (b.year ?? 0)
@@ -67,7 +68,8 @@ enum Interviews {
 
     /// The title an untitled interview goes by, which is also what an answer can say without fetching its interview.
     static func fallbackTitle(personName: String, birthday: Date?, date: Date) -> String {
-        "\(personName.firstName)'s interview at \(ageYears(birthday: birthday, at: date))"
+        let title = "\(personName.firstName)'s interview"
+        return ageYears(birthday: birthday, at: date).map { "\(title) at \($0)" } ?? title
     }
 
     /// "favorite snack" for "What's your favorite snack?" — the question as a card's highlight line labels it.
@@ -187,12 +189,13 @@ nonisolated struct InterviewDrafts {
 extension Interviews {
     /// "Age 6: Goldfish · Age 5: apple slices" — the faded line under an answer — `previousLine`.
     static func previousLine(_ previous: [PreviousAnswerDTO], limit: Int = 3) -> String {
-        previous.prefix(limit).map { "\(Copy.interview.ask.atAge($0.ageYears)): \($0.text)" }.joined(separator: " · ")
+        previous.prefix(limit).map { $0.ageYears < 0 ? $0.text : "\(Copy.interview.ask.atAge($0.ageYears)): \($0.text)" }.joined(separator: " · ")
     }
 
-    /// Zero is no bound — `questionFitsAge`. Outside the range a question starts unchecked; the parent can still ask it.
-    static func fits(_ question: InterviewQuestionDTO, age: Int) -> Bool {
-        (question.minAgeYears == 0 || age >= question.minAgeYears) && (question.maxAgeYears == 0 || age <= question.maxAgeYears)
+    /// Zero is no bound — `questionFitsAge`. Outside the range a question starts unchecked; the parent can still ask it. Someone whose age isn't known is asked everything but the young children's questions.
+    static func fits(_ question: InterviewQuestionDTO, age: Int?) -> Bool {
+        guard let age else { return question.maxAgeYears == 0 }
+        return (question.minAgeYears == 0 || age >= question.minAgeYears) && (question.maxAgeYears == 0 || age <= question.maxAgeYears)
     }
 
     /// How setup names a question before the family's list is saved: by id, or by its built-in key — `questionRef`.
@@ -241,7 +244,7 @@ struct InterviewTimeline: Identifiable {
     struct Point {
         let interview: InterviewDTO
         let answer: MilestoneDTO
-        let age: Int
+        let age: Int?
     }
 
     let question: InterviewQuestionDTO
@@ -344,7 +347,7 @@ extension Interviews {
         grid(bundle).flatMap(\.rows).map { row in
             let points = zip(bundle.interviews, row.cells).compactMap { interview, cell -> InterviewTimeline.Point? in
                 cell.answer.map {
-                    InterviewTimeline.Point(interview: interview, answer: $0, age: ageYears(birthday: bundle.person.birthday, at: interview.date))
+                    InterviewTimeline.Point(interview: interview, answer: $0, age: ageYears(birthday: bundle.person.fullBirthday, at: interview.date))
                 }
             }
             var streak = 0
@@ -393,14 +396,13 @@ extension Interviews {
         }
     }
 
-    /// "Age 5 · 2024", or just the year without a birthday — `columnLabel`.
+    /// "Age 5 · 2024", or just the year without a full birthday — `columnLabel`.
     static func columnLabel(_ interview: InterviewDTO, birthday: Date?) -> String {
         let year = interview.date.recordDay.year ?? 0
-        guard let birthday else { return String(year) }
-        return "Age \(ageYears(birthday: birthday, at: interview.date)) · \(year)"
+        return ageYears(birthday: birthday, at: interview.date).map { "Age \($0) · \(year)" } ?? String(year)
     }
 
-    /// Each person's answers lined up by age, youngest age first — `compareByAge`.
+    /// Each person's answers lined up by age, youngest age first — `compareByAge`. The server sends -1 for someone without a full birthday; they come last.
     static func byAge(_ rows: [CompareRowDTO]) -> [InterviewAgeGroup] {
         var groups: [Int: InterviewAgeGroup] = [:]
         for row in rows {
@@ -409,7 +411,7 @@ extension Interviews {
                 groups[answer.ageYears, default: InterviewAgeGroup(age: answer.ageYears, answers: [])].answers.append(entry)
             }
         }
-        return groups.values.sorted { $0.age < $1.age }
+        return groups.values.sorted { ($0.age < 0 ? 1 : 0, $0.age) < ($1.age < 0 ? 1 : 0, $1.age) }
     }
 }
 
