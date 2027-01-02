@@ -49,7 +49,7 @@ final class SyncService {
     // MARK: - Full Sync
 
     func performFullSync() async {
-        await processQueue()
+        await drainQueue()
         await pullFamilyData()
         onFullSyncFinished?()
     }
@@ -58,6 +58,7 @@ final class SyncService {
 
     func pullFamilyData() async {
         guard networkMonitor.isConnected else { return }
+        needsPullAfterQueue = false
         isSyncing = true
         syncError = nil
 
@@ -266,8 +267,17 @@ final class SyncService {
     @ObservationIgnored private var isProcessingQueue = false
 
     @ObservationIgnored private var queueRunRequested = false
+    /// Set when the queue changed something the server works other records out from.
+    @ObservationIgnored private var needsPullAfterQueue = false
 
     func processQueue() async {
+        await drainQueue()
+        if needsPullAfterQueue, !isProcessingQueue {
+            await pullFamilyData()
+        }
+    }
+
+    private func drainQueue() async {
         guard networkMonitor.isConnected else { return }
 
         if isProcessingQueue {
@@ -409,7 +419,8 @@ final class SyncService {
             anchorId: try resolveRelationAnchor(payload),
             additionalAnchorIds: resolveAdditionalAnchors(payload),
             childIds: payload.childLocalIds.compactMap { findPerson(byLocalId: $0)?.serverId },
-            extended: payload.extended
+            extended: payload.extended,
+            statedBirth: payload.statedBirth
         )
         let response: AddPersonResponseDTO = try await apiClient.callRPC(.addPerson, payload: request)
         dropPulledCopies(of: person, serverId: response.person.id)
@@ -448,12 +459,14 @@ final class SyncService {
             name: payload.name,
             gender: payload.gender,
             birthdate: payload.birthdate,
-            isPregnancy: payload.isPregnancy
+            isPregnancy: payload.isPregnancy,
+            statedBirth: payload.statedBirth
         )
         let response: UpdatePersonResponseDTO = try await apiClient.callRPC(.updatePerson, payload: request)
         applyPersonDTO(response.person, to: person)
         person.isExtended = response.person.extended
         try modelContext.save()
+        if payload.birthChanged { needsPullAfterQueue = true }
     }
 
     private func executeSetProfilePhoto(_ operation: PendingOperation) async throws {
@@ -716,15 +729,11 @@ final class SyncService {
         additionalAnchors: [Person] = [],
         children: [Person] = []
     ) async throws {
-        guard let birthday = person.birthday else {
-            throw SyncError.missingBirthday
-        }
-
         let statesRelation = stated != .none && anchor != nil
         let payload = CreatePersonPayload(
             name: person.name,
             gender: genderToInt(person.gender),
-            birthdate: dateToAPIString(birthday),
+            birthdate: person.birth.fullDate.map(dateToAPIString) ?? "",
             isPregnancy: person.isPregnancy,
             stated: statesRelation ? stated.rawValue : StatedRelation.none.rawValue,
             anchorLocalId: statesRelation ? anchor?.id.uuidString : nil,
@@ -732,7 +741,8 @@ final class SyncService {
                 ? additionalAnchors.filter { $0.id != anchor?.id }.map(\.id.uuidString)
                 : [],
             childLocalIds: statesRelation && stated == .partner ? children.map(\.id.uuidString) : [],
-            extended: person.isExtended
+            extended: person.isExtended,
+            statedBirth: person.birth
         )
 
         // The anchor is a dependency only while it is unsynced, so the create waits at the gate instead of spending a request to learn the same thing.
@@ -748,16 +758,14 @@ final class SyncService {
         )
     }
 
-    func updatePerson(_ person: Person) async throws {
-        guard let birthday = person.birthday else {
-            throw SyncError.missingBirthday
-        }
-
+    func updatePerson(_ person: Person, birthChanged: Bool = false) async throws {
         let payload = UpdatePersonPayload(
             name: person.name,
             gender: genderToInt(person.gender),
-            birthdate: dateToAPIString(birthday),
-            isPregnancy: person.isPregnancy
+            birthdate: person.birth.fullDate.map(dateToAPIString) ?? "",
+            isPregnancy: person.isPregnancy,
+            statedBirth: person.statedBirthKind == nil ? nil : person.birth,
+            birthChanged: birthChanged
         )
 
         try await enqueueOperation(
@@ -1218,7 +1226,6 @@ final class SyncService {
 enum SyncError: LocalizedError {
     case missingRemoteId(String)
     case missingImageData
-    case missingBirthday
     case personNotInPhoto
 
     var errorDescription: String? {
@@ -1227,8 +1234,6 @@ enum SyncError: LocalizedError {
             return message
         case .missingImageData:
             return "Photo data is missing and cannot be uploaded"
-        case .missingBirthday:
-            return "A birthday is required before this person can be saved"
         case .personNotInPhoto:
             return "Only someone tagged in a photo can use it as their profile photo"
         }

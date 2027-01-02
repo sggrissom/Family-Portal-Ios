@@ -1,0 +1,64 @@
+{
+  "valid": [
+    {
+      "date": { "kind": "day", "value": "1950-05-03" },
+      "label": "May 3, 1950",
+      "first": "1950-05-03",
+      "last": "1950-05-03",
+      "ages": [
+        { "at": "1957-05-02", "months": 83, "about": false },
+        { "at": "1957-05-03", "months": 84, "about": false },
+        { "at": "1950-05-02", "months": null, "about": false }
+      ]
+    },
+    {
+      "date": { "kind": "month", "value": "2020-02" },
+      "label": "February 2020",
+      "first": "2020-02-01",
+      "last": "2020-02-29",
+      "ages": [
+        { "at": "2020-02-10", "months": 0, "about": true },
+        { "at": "2022-01-31", "months": 23, "about": true },
+        { "at": "2022-02-01", "months": 24, "about": false },
+        { "at": "2020-01-31", "months": null, "about": false }
+      ]
+    },
+    {
+      "date": { "kind": "year", "value": "1950" },
+      "label": "1950",
+      "first": "1950-01-01",
+      "last": "1950-12-31",
+      "ages": [
+        { "at": "1957-07-04", "months": 90, "about": true },
+        { "at": "1949-12-31", "months": null, "about": false }
+      ]
+    },
+    {
+      "date": { "kind": "around", "value": "1950" },
+      "label": "Around 1950",
+      "first": "1950-01-01",
+      "last": "1950-12-31",
+      "ages": [{ "at": "1957-01-01", "months": 84, "about": true }]
+    },
+    {
+      "date": { "kind": "unknown", "value": "" },
+      "label": "",
+      "first": "",
+      "last": "",
+      "ages": [{ "at": "1957-01-01", "months": null, "about": false }]
+    }
+  ],
+  "invalid": [
+    { "kind": "", "value": "" },
+    { "kind": "range", "value": "1950" },
+    { "kind": "day", "value": "" },
+    { "kind": "day", "value": "1950-02-30" },
+    { "kind": "day", "value": "1950-02" },
+    { "kind": "month", "value": "1950" },
+    { "kind": "month", "value": "1950-13" },
+    { "kind": "year", "value": "1950-02" },
+    { "kind": "year", "value": "0950" },
+    { "kind": "around", "value": "" },
+    { "kind": "unknown", "value": "1950" }
+  ]
+}

@@ -19,7 +19,7 @@ struct AddPersonView: View {
     @State private var partnerChildIds: [Int] = []
     /// Not specified until someone says, as on the web; a gendered relationship word ("daughter") fills it in.
     @State private var gender: Gender = .other
-    @State private var birthday = Date()
+    @State private var born = StatedDateForm(day: Date())
     @State private var isPregnancy = false
     @State private var isExtended: Bool
     @State private var isSaving = false
@@ -65,15 +65,6 @@ struct AddPersonView: View {
         case .male: return "father"
         case .other: return "parent"
         }
-    }
-
-    /// The server refuses a birthday after today unless the baby isn't born yet; caught here, since a queued save would only fail later.
-    private var isFutureBirthday: Bool {
-        !isPregnancy && birthday.localRecordDay() > Date().localRecordDay()
-    }
-
-    private var showsPregnancyOption: Bool {
-        AgeCalculator.offersPregnancyOption(isPregnancy: isPregnancy, birthday: birthday)
     }
 
     var body: some View {
@@ -144,28 +135,7 @@ struct AddPersonView: View {
                     .pickerStyle(.segmented)
                 }
 
-                // Not optional: the server rejects an empty birthdate (validateAddPersonRequest) and every age in the app is derived from it.
-                Section {
-                    if showsPregnancyOption {
-                        Toggle("Baby isn't born yet", isOn: $isPregnancy)
-                    }
-                    DatePicker(
-                        isPregnancy ? "Due Date" : "Birthday",
-                        selection: $birthday,
-                        displayedComponents: .date
-                    )
-                } header: {
-                    Text(isPregnancy ? "Due Date" : "Birthday")
-                } footer: {
-                    if isFutureBirthday {
-                        Text(Copy.person.futureBirthday)
-                            .foregroundStyle(.red)
-                    } else {
-                        Text(isPregnancy
-                             ? "An unborn record's age reads in weeks, and keeps counting in weeks past the due date."
-                             : "Used to calculate ages across the app.")
-                    }
-                }
+                BirthDateSection(born: $born, isPregnancy: $isPregnancy, fullOnly: !Person.acceptsIncompleteBirths(people))
 
                 Section {
                     Picker(Copy.people.group, selection: $isExtended) {
@@ -188,7 +158,7 @@ struct AddPersonView: View {
                     Button("Save") {
                         savePerson()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || isFutureBirthday || isSaving)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !BirthDateSection.canSave(born, isPregnancy: isPregnancy) || isSaving)
                 }
             }
             .onAppear {
@@ -222,10 +192,10 @@ struct AddPersonView: View {
         let person = Person(
             name: name,
             gender: gender,
-            birthday: birthday.localRecordDay(),
             isPregnancy: isPregnancy,
             isExtended: isExtended
         )
+        person.birth = born.stated
         modelContext.insert(person)
 
         // Read before the task suspends: the relationship travels with the create, and the pickers are gone by the time it runs.

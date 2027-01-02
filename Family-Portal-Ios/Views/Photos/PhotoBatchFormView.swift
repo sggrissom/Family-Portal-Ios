@@ -34,9 +34,8 @@ struct PhotoBatchFormView: View {
         people.filter { personIds.contains($0.id) && $0.serverId != nil }
     }
 
-    private func anchorBirthday(_ entry: RecordWhenEntry) -> Date? {
-        guard let person = people.first(where: { $0.serverId == entry.anchorPersonId }), !person.isPregnancy else { return nil }
-        return person.birthday
+    private func anchorBirth(_ entry: RecordWhenEntry) -> StatedDate? {
+        people.first { $0.serverId == entry.anchorPersonId }?.anchorBirth
     }
 
     init(batch: PhotoBatch, importer: PhotoImporter) {
@@ -126,7 +125,7 @@ struct PhotoBatchFormView: View {
         if let photo {
             HStack(spacing: 4) {
                 if let chosen = recordWhens[entry.id] {
-                    Text("\(Copy.photos.taken) \(chosen.recordTime(isMoment: false, birthday: anchorBirthday(chosen)).label)")
+                    Text("\(Copy.photos.taken) \(chosen.recordTime(isMoment: false, birth: anchorBirth(chosen)).label)")
                 } else if entry.hasCaptureDate {
                     Text("\(Copy.photos.taken) \(photo.photoDate.displayDay().formatted(date: .abbreviated, time: .omitted))")
                 } else {
@@ -189,9 +188,9 @@ struct PhotoBatchFormView: View {
         return NavigationStack {
             Form {
                 Section {
-                    RecordWhenControl(entry: binding, isMoment: false, birthday: anchorBirthday(binding.wrappedValue), anchors: anchors)
+                    RecordWhenControl(entry: binding, isMoment: false, birth: anchorBirth(binding.wrappedValue), anchors: anchors)
                 }
-                if let problem = binding.wrappedValue.problem(isMoment: false, birthday: anchorBirthday(binding.wrappedValue)) {
+                if let problem = binding.wrappedValue.problem(isMoment: false, birth: anchorBirth(binding.wrappedValue)) {
                     Section { Text(problem).foregroundStyle(.red).font(.subheadline) }
                 }
             }
@@ -200,7 +199,7 @@ struct PhotoBatchFormView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(Copy.photos.done) {
-                        if binding.wrappedValue.problem(isMoment: false, birthday: anchorBirthday(binding.wrappedValue)) != nil {
+                        if binding.wrappedValue.problem(isMoment: false, birth: anchorBirth(binding.wrappedValue)) != nil {
                             recordWhens[entryId] = nil
                         }
                         editingDateFor = nil
@@ -217,7 +216,7 @@ struct PhotoBatchFormView: View {
         choices.caption = caption
         choices.tagRemoteIds = tagRemoteIds
         for (entryId, entry) in recordWhens {
-            choices.recordTimes[entryId] = entry.recordTime(isMoment: false, birthday: anchorBirthday(entry))
+            choices.recordTimes[entryId] = entry.recordTime(isMoment: false, birth: anchorBirth(entry))
         }
         importer.apply(choices, to: batch.entryIds, context: modelContext, syncService: syncService)
         dismiss()

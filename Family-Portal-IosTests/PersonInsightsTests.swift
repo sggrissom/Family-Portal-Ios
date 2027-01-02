@@ -42,14 +42,16 @@ struct PersonInsightsTests {
         #expect(response.oftenWith.isEmpty)
     }
 
-    @Test("A face is labelled by age, or by year without a birthday")
+    @Test("A face is labelled by age, or by year when the age isn't known")
     func labels() throws {
         let response = try APIClient.decode(
             GetPersonPhotoInsightsResponseDTO.self,
             from: JSONSerialization.data(withJSONObject: Self.json)
         )
-        #expect(GetPersonPhotoInsightsResponseDTO.label(for: response.growingUp[0]) == "6 months")
-        #expect(GetPersonPhotoInsightsResponseDTO.label(for: response.growingUp[1]) == "2019")
+        let birth = StatedDate(kind: .day, value: "2024-07-05")
+        #expect(response.growingUp[0].label(birth: birth) == "6 mo")
+        #expect(response.growingUp[1].label(birth: birth) == "2019")
+        #expect(response.growingUp[0].label(birth: nil) == "2025")
     }
 
     @Test("The crop is a padded square in pixels, centred on the face")

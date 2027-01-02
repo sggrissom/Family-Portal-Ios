@@ -113,9 +113,9 @@ struct PersonInterviewsTab: View {
                                 .frame(width: 40, height: 40)
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(Interviews.title(interview, personName: bundle.person.name, birthday: bundle.person.birthday))
+                            Text(Interviews.title(interview, personName: bundle.person.name, birthday: bundle.person.fullBirthday))
                                 .foregroundStyle(.primary)
-                            Text(Interviews.columnLabel(interview, birthday: bundle.person.birthday)
+                            Text(Interviews.columnLabel(interview, birthday: bundle.person.fullBirthday)
                                 + (interview.isInProgress ? " · \(Copy.interview.tab.inProgress)" : ""))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -173,7 +173,7 @@ struct PersonInterviewsTab: View {
                 let same = offset > 0
                     && Interviews.normalizeAnswer(timeline.points[offset - 1].answer.descriptionText) == Interviews.normalizeAnswer(point.answer.descriptionText)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("\(point.age)")
+                    Text(point.age.map(String.init) ?? "")
                         .font(.caption.monospacedDigit().weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 24, alignment: .trailing)
@@ -214,7 +214,7 @@ struct PersonInterviewsTab: View {
                             NavigationLink {
                                 InterviewView(interviewId: interview.id)
                             } label: {
-                                Text(Interviews.columnLabel(interview, birthday: bundle.person.birthday))
+                                Text(Interviews.columnLabel(interview, birthday: bundle.person.fullBirthday))
                                     .font(.caption.weight(.semibold))
                                     .frame(width: Self.cellWidth, alignment: .leading)
                             }

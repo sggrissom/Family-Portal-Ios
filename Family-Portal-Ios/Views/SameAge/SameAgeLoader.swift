@@ -131,7 +131,8 @@ final class SameAgeBrowser {
     private(set) var everyone: Bool
 
     private let requestedAge: Int?
-    private let requestedFrom: Int
+    /// Who the page was opened for, or 0.
+    let requestedFrom: Int
     /// What the answer on screen, and its ages, are for.
     private var loadedEveryone: Bool
     private let fetch: SameAgeFetch

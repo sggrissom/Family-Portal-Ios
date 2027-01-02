@@ -86,10 +86,10 @@ struct HomeView: View {
 
     // MARK: - Memories
 
-    private var memoryPeople: [Int: (name: String, birthday: Date?)] {
-        var byId: [Int: (name: String, birthday: Date?)] = [:]
+    private var memoryPeople: [Int: (name: String, birth: StatedDate?)] {
+        var byId: [Int: (name: String, birth: StatedDate?)] = [:]
         for person in people {
-            if let id = person.serverId { byId[id] = (person.name, person.isPregnancy ? nil : person.birthday) }
+            if let id = person.serverId { byId[id] = (person.name, person.anchorBirth) }
         }
         return byId
     }
@@ -254,11 +254,7 @@ struct HomeView: View {
     }
 
     private func stripPerson(_ person: Person, name: String) -> some View {
-        let age: String = person.birthday.map { birthday in
-            person.isPregnancy
-                ? FamilyStrip.dueSummary(dueDate: birthday, today: Date().localRecordDay())
-                : FamilyStrip.compactAge(birthday: birthday, today: Date().localRecordDay())
-        } ?? ""
+        let age = PersonAge.note(person.birth, isPregnancy: person.isPregnancy)
         return VStack(spacing: 4) {
             PersonAvatarView(person: person, size: 56)
             Text(name)
@@ -412,7 +408,7 @@ struct HomeView: View {
         if !dashboard.onThisDay.isEmpty {
             let byServerId = people.byServerId()
             let names = byServerId.mapValues(\.name.firstName)
-            let birthdays = byServerId.compactMapValues(\.birthday)
+            let birthdays = byServerId.compactMapValues(\.fullBirthday)
             let photosById = photos.byServerId()
             section(Copy.home.onThisDay) {
                 ForEach(dashboard.onThisDay) { year in

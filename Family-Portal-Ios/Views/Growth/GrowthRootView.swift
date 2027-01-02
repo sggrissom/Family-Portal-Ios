@@ -44,6 +44,10 @@ struct GrowthRootView: View {
             .filter { $0.birthday != nil }
     }
 
+    private var notCharted: [Person] {
+        people.filter { $0.lacksFullBirthday && !$0.growthData.isEmpty }.sorted(by: FamilyGroups.isOlder)
+    }
+
     var body: some View {
         let chosen = ordered.filter { selected.contains($0.id) }
         let series = chosen.enumerated().compactMap { index, person -> AgeSeries? in
@@ -86,14 +90,19 @@ struct GrowthRootView: View {
                 }
 
                 if series.isEmpty {
-                    Text(people.contains { !$0.growthData.isEmpty } ? Copy.growthPage.empty : Copy.growthPage.noData)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 24)
+                    let hasData = ordered.contains { !$0.growthData.isEmpty }
+                    if hasData || notCharted.isEmpty {
+                        Text(hasData ? Copy.growthPage.empty : Copy.growthPage.noData)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 24)
+                    }
                 } else {
                     AgeChartView(series: series, band: band, type: type, zoom: $zoom) { id in
                         openMeasurement = chosen.flatMap(\.growthData).first { $0.id == id }
                     }
                 }
+
+                FullBirthdayNote(people: notCharted)
             }
             .padding()
         }

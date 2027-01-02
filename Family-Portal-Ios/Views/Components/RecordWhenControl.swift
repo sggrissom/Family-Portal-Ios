@@ -5,8 +5,8 @@ import SwiftUI
 struct RecordWhenControl: View {
     @Binding var entry: RecordWhenEntry
     let isMoment: Bool
-    /// The anchor's birthday, for the preview and the future check.
-    let birthday: Date?
+    /// The anchor's birth date, for the preview and the future check.
+    let birth: StatedDate?
     /// People whose age a photo could be dated by. A moment passes none: it is dated by its own person's age.
     var anchors: [Person] = []
 
@@ -111,7 +111,7 @@ struct RecordWhenControl: View {
             }
         }
 
-        if let preview = entry.preview(isMoment: isMoment, birthday: birthday) {
+        if let preview = entry.preview(isMoment: isMoment, birth: birth) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(preview.label).font(.subheadline.weight(.semibold))
                 if !preview.bounds.isEmpty {

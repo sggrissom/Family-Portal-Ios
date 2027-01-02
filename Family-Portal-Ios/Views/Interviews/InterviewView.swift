@@ -131,11 +131,9 @@ struct InterviewView: View {
 
     private func header(_ response: GetInterviewResponseDTO) -> some View {
         let interview = response.interview
-        let birthday = response.person.birthday
-        var meta = [
-            interview.date.displayDay().formatted(date: .long, time: .omitted),
-            Copy.interview.view.age(Interviews.ageYears(birthday: birthday, at: interview.date)),
-        ]
+        let birthday = response.person.fullBirthday
+        var meta = [interview.date.displayDay().formatted(date: .long, time: .omitted)]
+        if let age = Interviews.ageYears(birthday: birthday, at: interview.date) { meta.append(Copy.interview.view.age(age)) }
         if interview.isInProgress { meta.append(Copy.interview.view.inProgress) }
         return HStack(alignment: .top, spacing: 16) {
             if interview.photoId > 0 {

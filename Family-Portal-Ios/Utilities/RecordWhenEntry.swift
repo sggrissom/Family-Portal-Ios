@@ -129,7 +129,7 @@ struct RecordWhenEntry: Equatable, Sendable {
     }
 
     /// The assertion to store and send. Its range is filled for the device's own sorting; the server recomputes it.
-    func recordTime(now: Date = Date(), isMoment: Bool, birthday: Date? = nil, calendar: Calendar = .current) -> RecordTime {
+    func recordTime(now: Date = Date(), isMoment: Bool, birth: StatedDate? = nil, calendar: Calendar = .current) -> RecordTime {
         var rt = RecordTime()
         let controls = controls
         rt.meaning = isMoment && controls.meaning && meaning == "period" ? "period" : "occurrence"
@@ -164,10 +164,7 @@ struct RecordWhenEntry: Equatable, Sendable {
             rt.basis = "unknown"
             rt.precision = "unknown"
         }
-        let range = rt.range(birthday: birthday?.recordDayKey)
-        rt.start = range.start
-        rt.end = range.end
-        rt.resolved = range.resolved
+        rt.resolve(birth: birth)
         return rt
     }
 
@@ -177,7 +174,7 @@ struct RecordWhenEntry: Equatable, Sendable {
     }
 
     /// Why it can't be saved yet, or `nil` — `recordWhenProblem`, wording included.
-    func problem(isMoment: Bool, birthday: Date?, now: Date = Date()) -> String? {
+    func problem(isMoment: Bool, birth: StatedDate?, now: Date = Date()) -> String? {
         switch mode {
         case .date:
             if date == nil { return "Pick a date" }
@@ -199,7 +196,7 @@ struct RecordWhenEntry: Equatable, Sendable {
         case .today, .yesterday, .unknown:
             break
         }
-        let rt = recordTime(now: now, isMoment: isMoment, birthday: birthday)
+        let rt = recordTime(now: now, isMoment: isMoment, birth: birth)
         if !rt.around.isEmpty {
             let ok = mode == .age ? Int(rt.around).map { $0 >= 0 } ?? false : Civil.parse(rt.around) != nil
             if !ok { return mode == .age ? "The best guess should be an age in years" : "Check the best guess" }
@@ -211,20 +208,21 @@ struct RecordWhenEntry: Equatable, Sendable {
         return nil
     }
 
-    /// "At age 4 · Based on birthday: Jun 15, 2024 – Jun 14, 2025", for under the control.
-    func preview(isMoment: Bool, birthday: Date?, now: Date = Date()) -> (label: String, bounds: String)? {
+    /// "At age 4" and "Based on birthday: Jun 15, 2024 – Jun 14, 2025", for under the control.
+    func preview(isMoment: Bool, birth: StatedDate?, now: Date = Date()) -> (label: String, bounds: String)? {
         guard isApproximate else { return nil }
         var check = self
         check.meaning = "occurrence"
         check.anchorPersonId = max(anchorPersonId, 1)
-        guard check.problem(isMoment: false, birthday: nil, now: now) == nil else { return nil }
-        let rt = recordTime(now: now, isMoment: isMoment, birthday: birthday)
+        guard check.problem(isMoment: false, birth: nil, now: now) == nil else { return nil }
+        let rt = recordTime(now: now, isMoment: isMoment, birth: birth)
         guard rt.resolved, let start = DaySummaries.date(of: rt.start), let end = DaySummaries.date(of: rt.end) else {
             return (rt.label, "")
         }
         let last = end.addingTimeInterval(-86_400)
         let format: (Date) -> String = { $0.displayDay().formatted(date: .abbreviated, time: .omitted) }
         let span = rt.start == last.recordDayKey ? format(start) : "\(format(start)) – \(format(last))"
-        return (rt.label, rt.basis == "age" ? "Based on birthday: \(span)" : "Matches \(span)")
+        guard rt.basis == "age", let birth else { return (rt.label, "Matches \(span)") }
+        return (rt.label, Copy.recordWhen.basedOn(birth, span: span))
     }
 }

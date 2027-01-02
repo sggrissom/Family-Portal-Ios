@@ -326,7 +326,7 @@ struct SearchView: View {
                 PersonRowView(
                     name: person.name,
                     relationship: person.relationship,
-                    birthday: person.birthday,
+                    birth: person.birth,
                     isPregnancy: person.isPregnancy,
                     profilePhotoRemoteId: person.profilePhotoId,
                     crop: ProfilePhotoCrop(x: person.profileCropX, y: person.profileCropY, scale: person.profileCropScale),
@@ -393,7 +393,7 @@ struct SearchView: View {
             case .interview(let answers):
                 let personId = answers.answers.first?.personId ?? 0
                 let name = localPeople[personId]?.name ?? responsePeople[personId]?.name
-                let birthday = localPeople[personId]?.birthday ?? responsePeople[personId]?.birthday
+                let birthday = localPeople[personId]?.fullBirthday ?? responsePeople[personId]?.fullBirthday
                 InterviewCardView(model: InterviewCardModel(
                     answers: answers,
                     personName: name?.firstName,

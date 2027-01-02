@@ -12,7 +12,7 @@ struct EditPersonView: View {
 
     @State private var name: String
     @State private var gender: Gender
-    @State private var birthday: Date
+    @State private var born: StatedDateForm
     @State private var isPregnancy: Bool
     @State private var isSaving = false
 
@@ -20,18 +20,12 @@ struct EditPersonView: View {
         self.person = person
         _name = State(initialValue: person.name)
         _gender = State(initialValue: person.gender)
-        // A person predating the required-birthday change may still have none; showing today gives the user something concrete to correct.
-        _birthday = State(initialValue: person.birthday?.displayDay() ?? Date())
+        _born = State(initialValue: StatedDateForm(person.birth))
         _isPregnancy = State(initialValue: person.isPregnancy)
     }
 
-    /// The server refuses a birthday after today unless the baby isn't born yet; caught here, since a queued save would only fail later.
-    private var isFutureBirthday: Bool {
-        !isPregnancy && birthday.localRecordDay() > Date().localRecordDay()
-    }
-
-    private var showsPregnancyOption: Bool {
-        AgeCalculator.offersPregnancyOption(isPregnancy: isPregnancy, birthday: birthday)
+    private var fullOnly: Bool {
+        person.birth.kind == .day && !Person.acceptsIncompleteBirths(people)
     }
 
     var body: some View {
@@ -51,27 +45,7 @@ struct EditPersonView: View {
                 }
 
                 // The flag is sent on every save whether or not it is on screen: `UpdatePerson` assigns it unconditionally, so an editor that left it out would quietly un-pregnancy the record.
-                Section {
-                    if showsPregnancyOption {
-                        Toggle("Baby isn't born yet", isOn: $isPregnancy)
-                    }
-                    DatePicker(
-                        isPregnancy ? "Due Date" : "Birthday",
-                        selection: $birthday,
-                        displayedComponents: .date
-                    )
-                } header: {
-                    Text(isPregnancy ? "Due Date" : "Birthday")
-                } footer: {
-                    if isFutureBirthday {
-                        Text(Copy.person.futureBirthday)
-                            .foregroundStyle(.red)
-                    } else {
-                        Text(isPregnancy
-                             ? "An unborn record's age reads in weeks, and keeps counting in weeks past the due date."
-                             : "Used to calculate ages across the app.")
-                    }
-                }
+                BirthDateSection(born: $born, isPregnancy: $isPregnancy, fullOnly: fullOnly)
 
                 // Relationships live on the server and are named from the whole graph, so there is nothing to show for a person it has never seen.
                 if let personId = person.serverId {
@@ -94,7 +68,7 @@ struct EditPersonView: View {
                     Button("Save") {
                         savePerson()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || isFutureBirthday || isSaving)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !BirthDateSection.canSave(born, isPregnancy: isPregnancy) || isSaving)
                 }
             }
         }
@@ -109,12 +83,13 @@ struct EditPersonView: View {
         isSaving = true
         person.name = name
         person.gender = gender
-        person.birthday = birthday.localRecordDay()
+        let birthChanged = born.stated != person.birth || isPregnancy != person.isPregnancy
+        if born.stated != person.birth { person.birth = born.stated }
         person.isPregnancy = isPregnancy
 
         Task {
             do {
-                try await syncService.updatePerson(person)
+                try await syncService.updatePerson(person, birthChanged: birthChanged)
                 dismiss()
             } catch {
                 dismiss()

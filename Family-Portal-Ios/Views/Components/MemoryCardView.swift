@@ -60,7 +60,7 @@ private struct MemoryText: View {
 /// Home's featured memory: a photo when it has one, what kind it is and whose, the record, when, and Open / Another memory — `FeaturedMemory` on the web.
 struct FeaturedMemoryView: View {
     let memory: MemoryDTO
-    let people: [Int: (name: String, birthday: Date?)]
+    let people: [Int: (name: String, birth: StatedDate?)]
     let onOpen: () -> Void
     let onAnother: (() -> Void)?
 
@@ -133,7 +133,7 @@ struct FeaturedMemoryView: View {
 /// A memory as one compact row: thumbnail or symbol, the record, whose and when — `MemoryTile` on the web.
 struct MemoryTileView: View {
     let memory: MemoryDTO
-    let people: [Int: (name: String, birthday: Date?)]
+    let people: [Int: (name: String, birth: StatedDate?)]
     let onOpen: () -> Void
 
     var body: some View {

@@ -98,7 +98,7 @@ struct FamilyInterviewsView: View {
                             .foregroundStyle(.primary)
                         Text(row.last.id > 0
                              ? Copy.interview.family.last(
-                                age: Interviews.ageYears(birthday: person.birthday, at: row.last.date),
+                                age: Interviews.ageYears(birthday: person.fullBirthday, at: row.last.date),
                                 date: row.last.date.displayDay().formatted(date: .long, time: .omitted),
                                 count: row.count
                              )

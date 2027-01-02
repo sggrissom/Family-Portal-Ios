@@ -18,9 +18,10 @@ struct ProfileTabsTests {
         #expect(tabs == [.story, .quotes, .artwork, .interviews, .photos, .growth, .activities])
     }
 
-    @Test("Growth needs a birthday")
+    @Test("Growth needs a full birthday or something measured")
     func noBirthday() {
         #expect(ProfileTabs.tabs(.init(hasBirthday: false)) == [.story, .photos])
+        #expect(ProfileTabs.tabs(.init(hasBirthday: false, measurements: 1)) == [.story, .photos, .growth])
     }
 
     @Test("A pregnancy keeps to Story and Photos")

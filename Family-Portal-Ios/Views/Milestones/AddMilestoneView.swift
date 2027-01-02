@@ -43,9 +43,8 @@ struct AddMilestoneView: View {
         people.first { $0.id == selectedPersonId }
     }
 
-    /// The anchor's birthday, which a due date is not.
-    private var birthday: Date? {
-        person?.isPregnancy == true ? nil : person?.birthday
+    private var birth: StatedDate? {
+        person?.anchorBirth
     }
 
     /// The one day the moment names, for photo suggestions; `nil` for anything broader.
@@ -123,7 +122,7 @@ struct AddMilestoneView: View {
                 }
 
                 Section {
-                    RecordWhenControl(entry: $recordWhen, isMoment: true, birthday: birthday)
+                    RecordWhenControl(entry: $recordWhen, isMoment: true, birth: birth)
                         .id(person?.id)
                 }
 
@@ -229,11 +228,11 @@ struct AddMilestoneView: View {
         }
         var entry = recordWhen
         entry.anchorPersonId = person.serverId ?? 0
-        if let problem = entry.problem(isMoment: true, birthday: birthday) {
+        if let problem = entry.problem(isMoment: true, birth: birth) {
             error = problem
             return
         }
-        let recordTime = entry.recordTime(isMoment: true, birthday: birthday)
+        let recordTime = entry.recordTime(isMoment: true, birth: birth)
         let date = recordTime.isExactDay ? (DaySummaries.date(of: recordTime.from) ?? Date()) : RecordWhenEntry.sortDate(recordTime)
 
         error = nil

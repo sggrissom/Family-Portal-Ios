@@ -18,7 +18,8 @@ nonisolated enum Fixture {
         profileCropScale: Double? = nil,
         relationship: String? = nil,
         isPregnancy: Bool = false,
-        extended: Bool? = nil
+        extended: Bool? = nil,
+        statedBirth: [String: String]? = nil
     ) -> [String: Any] {
         var person: [String: Any] = [
             "id": id,
@@ -32,6 +33,9 @@ nonisolated enum Fixture {
         // Nil stands for a server that predates the field.
         if let extended {
             person["extended"] = extended
+        }
+        if let statedBirth {
+            person["statedBirth"] = statedBirth
         }
         if let profilePhotoId {
             person["profilePhotoId"] = profilePhotoId

@@ -1,9 +1,12 @@
+import SwiftData
 import SwiftUI
 
 /// The family's question list — the web's `/interview-questions`: reword, reorder, move between sections, set ages, retire and restore, delete what was never asked, merge duplicates, take up new suggested questions, or reset to the built-in list.
 /// Edits are a draft until Save, which sends the whole list with the revision it read; someone else saving first is refused rather than overwritten. Reordering is Move up and Move down, the web's own non-drag fallback.
 struct InterviewQuestionsView: View {
     @Environment(InterviewService.self) private var service
+
+    @Query(sort: \Person.name) private var people: [Person]
 
     @State private var loaded: InterviewQuestionsResponseDTO?
     @State private var draft = QuestionListDraft()
@@ -294,6 +297,9 @@ struct InterviewQuestionsView: View {
                         Text(name).tag(index + 1)
                     }
                 }
+            }
+            if cadence.kind != InterviewCadenceDTO.off {
+                FullBirthdayNote(people: people.filter { $0.familyRemoteId == familyId && !$0.isExtended })
             }
         } footer: {
             if cadence.kind != InterviewCadenceDTO.off {

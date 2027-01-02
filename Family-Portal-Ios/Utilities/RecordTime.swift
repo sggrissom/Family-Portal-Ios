@@ -24,6 +24,8 @@ nonisolated struct RecordTime: Codable, Equatable, Hashable, Sendable {
     var start = ""
     var end = ""
     var resolved = false
+    /// The server placed it from around a year of birth, so the range is an estimate. `estimated` stays the family's own word.
+    var rangeEstimated = false
     var resolverVersion = 0
 
     init() {}
@@ -52,6 +54,7 @@ nonisolated struct RecordTime: Codable, Equatable, Hashable, Sendable {
         start = try value(.start, "")
         end = try value(.end, "")
         resolved = try value(.resolved, false)
+        rangeEstimated = try value(.rangeEstimated, false)
         resolverVersion = try value(.resolverVersion, 0)
     }
 
@@ -64,10 +67,7 @@ nonisolated struct RecordTime: Codable, Equatable, Hashable, Sendable {
     static func exact(day: String) -> RecordTime {
         var rt = RecordTime()
         rt.from = day
-        let range = rt.range(birthday: nil)
-        rt.start = range.start
-        rt.end = range.end
-        rt.resolved = range.resolved
+        rt.resolve(birth: nil)
         return rt
     }
 
@@ -77,12 +77,13 @@ nonisolated struct RecordTime: Codable, Equatable, Hashable, Sendable {
         var start: String
         var end: String
         var resolved: Bool
+        var rangeEstimated = false
 
         static let unresolved = Range(start: "", end: "", resolved: false)
     }
 
-    /// The half-open civil range the assertion covers, computed the way the server does. Age steps clamp to the end of a short month and are always taken from the birthday itself.
-    func range(birthday: String?) -> Range {
+    /// The half-open civil range the assertion covers, computed the way the server does. An age covers every day it could mean, from the earliest day of birth to the latest, and its steps clamp to the end of a short month.
+    func range(birth: StatedDate?) -> Range {
         switch basis {
         case "calendar":
             guard let first = Civil.parse(from) else { return .unresolved }
@@ -90,24 +91,30 @@ nonisolated struct RecordTime: Codable, Equatable, Hashable, Sendable {
             guard let last else { return .unresolved }
             return Range(start: first.start.key, end: last.end.key, resolved: true)
         case "age":
-            guard let birthday, let born = Civil.parse(String(birthday.prefix(10)))?.start else { return .unresolved }
-            let start: Civil, end: Civil
-            switch precision {
-            case "month":
-                let months = ageYears * 12 + ageMonths
-                start = born.adding(months: months)
-                end = born.adding(months: months + 1)
-            case "range":
-                start = born.adding(months: ageYears * 12)
-                end = born.adding(months: (ageToYears + 1) * 12)
-            default:
-                start = born.adding(months: ageYears * 12)
-                end = born.adding(months: (ageYears + 1) * 12)
+            guard let birth, let born = birth.days else { return .unresolved }
+            var from = ageYears * 12
+            var to = ((precision == "range" ? ageToYears : ageYears) + 1) * 12
+            if precision == "month" {
+                from += ageMonths
+                to = from + 1
             }
-            return Range(start: start.key, end: end.key, resolved: true)
+            return Range(
+                start: born.first.adding(months: from).key,
+                end: born.last.adding(months: to).key,
+                resolved: true,
+                rangeEstimated: birth.kind == .around
+            )
         default:
             return .unresolved
         }
+    }
+
+    mutating func resolve(birth: StatedDate?) {
+        let range = range(birth: birth)
+        start = range.start
+        end = range.end
+        resolved = range.resolved
+        rangeEstimated = range.rangeEstimated
     }
 
     // MARK: Labels
@@ -146,7 +153,7 @@ nonisolated struct RecordTime: Codable, Equatable, Hashable, Sendable {
         "July", "August", "September", "October", "November", "December",
     ]
 
-    private static func civilLabel(_ value: String) -> String {
+    static func civilLabel(_ value: String) -> String {
         guard let parsed = Civil.parse(value) else { return value }
         let d = parsed.start
         switch parsed.precision {
@@ -166,12 +173,30 @@ nonisolated struct RecordTime: Codable, Equatable, Hashable, Sendable {
 }
 
 /// A calendar day with no time zone.
-nonisolated struct Civil: Equatable, Sendable {
+nonisolated struct Civil: Comparable, Sendable {
     var year: Int
     var month: Int
     var day: Int
 
+    init(year: Int, month: Int, day: Int) {
+        self.year = year
+        self.month = month
+        self.day = day
+    }
+
+    /// The day a record date names.
+    init(_ recordDate: Date) {
+        let parts = recordDate.recordDay
+        self.init(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0)
+    }
+
     var key: String { String(format: "%04d-%02d-%02d", year, month, day) }
+
+    var recordDate: Date { Date(recordDay: DateComponents(year: year, month: month, day: day)) }
+
+    static func < (left: Civil, right: Civil) -> Bool {
+        (left.year, left.month, left.day) < (right.year, right.month, right.day)
+    }
 
     static func daysIn(_ year: Int, _ month: Int) -> Int {
         switch month {
@@ -190,6 +215,12 @@ nonisolated struct Civil: Equatable, Sendable {
     func addingDay() -> Civil {
         if day < Self.daysIn(year, month) { return Civil(year: year, month: month, day: day + 1) }
         return month == 12 ? Civil(year: year + 1, month: 1, day: 1) : Civil(year: year, month: month + 1, day: 1)
+    }
+
+    func subtractingDay() -> Civil {
+        if day > 1 { return Civil(year: year, month: month, day: day - 1) }
+        let before = month == 1 ? (year: year - 1, month: 12) : (year: year, month: month - 1)
+        return Civil(year: before.year, month: before.month, day: Self.daysIn(before.year, before.month))
     }
 
     /// "YYYY", "YYYY-MM" or "YYYY-MM-DD": the first day it names, the first day after it, and its precision.
