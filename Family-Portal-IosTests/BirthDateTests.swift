@@ -73,7 +73,8 @@ struct BirthDateTests {
     // MARK: - Sending
 
     private static func body(_ request: FakeHTTPServer.Request?) throws -> [String: Any] {
-        try #require(try JSONSerialization.jsonObject(with: #require(request).body) as? [String: Any])
+        let data = try #require(request).body
+        return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
     @Test("Each form is queued offline and sent as entered", arguments: all)
