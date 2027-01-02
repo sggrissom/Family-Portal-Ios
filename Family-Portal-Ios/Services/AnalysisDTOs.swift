@@ -85,8 +85,8 @@ nonisolated struct PortraitPhotoDTO: Decodable, Sendable {
     let year: Int
 
     /// The label under a growing-up face: the age, or the year when it isn't known.
-    func label(birth: StatedDate?) -> String {
-        let age = RecordAge.text(birth, recordTime: nil, date: date, style: .years)
+    func label(life: LifeDates) -> String {
+        let age = RecordAge.text(life, recordTime: nil, date: date, style: .years)
         return age.isEmpty ? String(year) : age
     }
 }

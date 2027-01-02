@@ -38,6 +38,12 @@ nonisolated struct LifeDates: Equatable, Hashable, Sendable {
         return last.recordDate
     }
 
+    /// Under eighteen today, or when they died.
+    func isChild(_ today: Date = Date().localRecordDay()) -> Bool {
+        guard let birthday = fullBirthday else { return false }
+        return Civil(birthday).wholeMonths(to: Civil(lastAgedDay(today))) < 18 * 12
+    }
+
     /// The years known for someone who has died, like "1931–2004".
     var years: String {
         func year(_ date: StatedDate?) -> String { (date?.days?.first.year).map(String.init) ?? "" }

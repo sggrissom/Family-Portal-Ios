@@ -50,10 +50,11 @@ enum AgeChart {
         }
     }
 
-    /// One type's records by age, oldest first — `chartPoints`.
-    static func chartPoints(_ records: [GrowthData], birthday: Date, type: MeasurementType) -> [ChartPoint] {
-        records
-            .filter { $0.measurementType == type }
+    /// One type's records by age, oldest first — `chartPoints`. None without a full birthday, or from after the death.
+    static func chartPoints(_ records: [GrowthData], life: LifeDates, type: MeasurementType) -> [ChartPoint] {
+        guard let birthday = life.fullBirthday else { return [] }
+        return records
+            .filter { $0.measurementType == type && !life.isAfterDeath($0.date) }
             .map { record in
                 ChartPoint(
                     id: record.id,

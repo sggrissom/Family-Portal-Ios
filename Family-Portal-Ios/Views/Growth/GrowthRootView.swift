@@ -51,8 +51,7 @@ struct GrowthRootView: View {
     var body: some View {
         let chosen = ordered.filter { selected.contains($0.id) }
         let series = chosen.enumerated().compactMap { index, person -> AgeSeries? in
-            guard let birthday = person.birthday else { return nil }
-            let points = AgeChart.chartPoints(person.growthData, birthday: birthday, type: type)
+            let points = AgeChart.chartPoints(person.growthData, life: person.life, type: type)
             guard !points.isEmpty else { return nil }
             return AgeSeries(
                 id: person.id,
@@ -136,10 +135,7 @@ struct GrowthRootView: View {
             .filter { $0.key.hasPrefix("generation-") }
             .last?.people ?? []
         let children = youngest.isEmpty
-            ? candidates.filter { person in
-                guard let birthday = person.birthday, !person.isPregnancy else { return false }
-                return AgeSteps.monthsOld(birthday: birthday, at: today) < 18 * 12
-            }
+            ? candidates.filter { $0.life.isChild(today) }
             : youngest
         return children.filter { !$0.isPregnancy }
     }

@@ -131,7 +131,7 @@ struct InterviewView: View {
 
     private func header(_ response: GetInterviewResponseDTO) -> some View {
         let interview = response.interview
-        let birthday = response.person.fullBirthday
+        let birthday = response.person.life.birthday(on: interview.date)
         var meta = [interview.date.displayDay().formatted(date: .long, time: .omitted)]
         if let age = Interviews.ageYears(birthday: birthday, at: interview.date) { meta.append(Copy.interview.view.age(age)) }
         if interview.isInProgress { meta.append(Copy.interview.view.inProgress) }

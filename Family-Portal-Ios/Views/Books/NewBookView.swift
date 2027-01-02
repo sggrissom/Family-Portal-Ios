@@ -31,6 +31,8 @@ struct NewBookView: View {
         let id: Int
         let name: String
         let birthday: String
+        /// Today, or the day their age stopped.
+        let lastAgedDay: String
     }
 
     private var today: String { WhenEntry.localDateString(Date()) }
@@ -42,7 +44,7 @@ struct NewBookView: View {
             guard isOwn(person) else { return nil }
             let day = birthday.recordDayKey
             guard day <= today else { return nil }
-            return Candidate(id: id, name: person.name, birthday: day)
+            return Candidate(id: id, name: person.name, birthday: day, lastAgedDay: person.life.lastAgedDay().recordDayKey)
         }
     }
 
@@ -240,7 +242,7 @@ struct NewBookView: View {
             }
             if preset.value == BookPreset.year && yearKind == .age, let first = chosen.first {
                 Picker("Age", selection: $age) {
-                    ForEach(0...BookPlans.ageNow(birthday: first.birthday, today: today), id: \.self) { age in
+                    ForEach(0...BookPlans.ageNow(birthday: first.birthday, today: first.lastAgedDay), id: \.self) { age in
                         Text(age == 0 ? "Birth to one" : "\(age) to \(age + 1)").tag(age)
                     }
                 }

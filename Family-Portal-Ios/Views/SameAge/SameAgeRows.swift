@@ -7,7 +7,7 @@ enum SameAgeText {
 
     /// "now" when the person is that age today, else the month they were — "Dec 2019".
     static func when(_ row: SameAgeRowDTO, ageMonths: Int, today: Date = Date().localRecordDay()) -> String {
-        if AgeSteps.monthsOld(birthday: row.person.birthday, at: today) == ageMonths {
+        if !row.person.life.hasDied, AgeSteps.monthsOld(birthday: row.person.birthday, at: today) == ageMonths {
             return Copy.sameAge.now
         }
         var calendar = Calendar(identifier: .gregorian)
@@ -22,7 +22,7 @@ enum SameAgeText {
             MeasurementConversion.formatLikeWeb(
                 record.value,
                 unit: unitFromString(record.unit),
-                ageMonths: Double(AgeSteps.monthsOld(birthday: row.person.birthday, at: record.measurementDate))
+                ageMonths: row.person.life.birthday(on: record.measurementDate).map { Double(AgeSteps.monthsOld(birthday: $0, at: record.measurementDate)) }
             )
         }
         .joined(separator: " · ")
@@ -44,9 +44,16 @@ enum SameAgeText {
         return parts.joined(separator: " · ")
     }
 
-    /// The age a record was actually taken at, which is rarely exactly the row's age.
+    /// The age a record was actually taken at, which is rarely exactly the row's age. Empty after the death.
     static func actualAge(_ row: SameAgeRowDTO, at date: Date) -> String {
-        AgeSteps.ageTitle(AgeSteps.monthsOld(birthday: row.person.birthday, at: date))
+        guard let birthday = row.person.life.birthday(on: date) else { return "" }
+        return AgeSteps.ageTitle(AgeSteps.monthsOld(birthday: birthday, at: date))
+    }
+
+    /// How old they are in a portrait, or its year when it was taken after the death.
+    static func portraitAge(_ row: SameAgeRowDTO, _ portrait: PortraitPhotoDTO) -> String {
+        guard let birthday = row.person.life.birthday(on: portrait.date) else { return String(portrait.year) }
+        return AgeSteps.photoAge(birthday: birthday, at: portrait.date)
     }
 }
 
@@ -114,7 +121,7 @@ struct SameAgeRows: View {
                             InterviewCardView(model: InterviewCardModel(
                                 answers: answers,
                                 personName: nil,
-                                birthday: row.person.birthday,
+                                life: row.person.life,
                                 interview: row.interviews.first { $0.id == answers.interviewId }
                             ))
                         }
@@ -151,13 +158,16 @@ struct SameAgeRows: View {
 
     private func milestoneLine(_ milestone: MilestoneDTO, row: SameAgeRowDTO) -> some View {
         let category = MilestoneCategory(rawValue: milestone.category) ?? .other
+        let age = SameAgeText.actualAge(row, at: milestone.milestoneDate)
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: category.icon)
                 .foregroundStyle(category.color)
             Text(milestone.displayText)
                 .lineLimit(2)
-            Text(Copy.milestoneDetail.atAge(SameAgeText.actualAge(row, at: milestone.milestoneDate)))
-                .foregroundStyle(.secondary)
+            if !age.isEmpty {
+                Text(Copy.milestoneDetail.atAge(age))
+                    .foregroundStyle(.secondary)
+            }
         }
         .font(.subheadline)
     }
@@ -221,9 +231,8 @@ struct PersonSameAgeStrip: View {
 
     var body: some View {
         if let person,
-           !person.isPregnancy,
            let remoteId = person.serverId,
-           let birthday = person.birthday {
+           let birthday = person.life.birthday(on: date) {
             let months = AgeSteps.monthsOld(birthday: birthday, at: date)
             if months >= 0 {
                 SameAgeStrip(anchorRemoteId: remoteId, ageMonths: months)
@@ -242,7 +251,7 @@ struct PhotoSameAgeSection: View {
     var body: some View {
         let people = photo.taggedPeople
             .filter { person in
-                guard !person.isPregnancy, person.serverId != nil, let birthday = person.birthday else { return false }
+                guard person.serverId != nil, let birthday = person.life.birthday(on: photo.photoDate) else { return false }
                 return AgeSteps.monthsOld(birthday: birthday, at: photo.photoDate) >= 0
             }
             .sorted { FamilyGroups.isOlder($1, $0) }

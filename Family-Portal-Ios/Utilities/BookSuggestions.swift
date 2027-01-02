@@ -284,7 +284,7 @@ extension BookAssembler {
         if item.itemKind == .milestone {
             if let m = milestones[item.sourceId], let owner = person[m.personId] {
                 if isMulti { parts.append(owner.name) }
-                let age = RecordAge.text(owner.anchorBirth, recordTime: m.recordTime, date: BookDay.date(day), style: .long)
+                let age = RecordAge.text(owner.life, recordTime: m.recordTime, date: BookDay.date(day), style: .long)
                 if !age.isEmpty { parts.append(age) }
             }
         } else if let photo = photos[item.sourceId] {

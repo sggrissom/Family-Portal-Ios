@@ -194,23 +194,40 @@ nonisolated struct BookPersonDTO: Decodable, Sendable {
     /// Absent from a server that only knows full birthdays.
     var statedBirth: StatedDate?
     @OrZero var isPregnancy: Bool
+    /// Absent from a server that doesn't record deaths.
+    var died: Bool?
+    var statedDeath: StatedDate?
     @OrZero var profilePhotoId: Int
 
-    init(id: Int, name: String, birthday: String, statedBirth: StatedDate? = nil, isPregnancy: Bool = false, profilePhotoId: Int = 0) {
+    init(
+        id: Int,
+        name: String,
+        birthday: String,
+        statedBirth: StatedDate? = nil,
+        isPregnancy: Bool = false,
+        died: Bool? = nil,
+        statedDeath: StatedDate? = nil,
+        profilePhotoId: Int = 0
+    ) {
         self.id = id
         _name = OrZero(wrappedValue: name)
         _birthday = OrZero(wrappedValue: birthday)
         self.statedBirth = statedBirth
         _isPregnancy = OrZero(wrappedValue: isPregnancy)
+        self.died = died
+        self.statedDeath = statedDeath
         _profilePhotoId = OrZero(wrappedValue: profilePhotoId)
     }
 
-    /// What an age counts from: nothing for an expected baby or an unknown birth date.
-    var anchorBirth: StatedDate? {
+    var life: LifeDates {
         let day = StatedDate(kind: .day, value: String(birthday.prefix(10)))
-        let birth = statedBirth.flatMap { $0.isValid ? $0 : nil } ?? day
-        return isPregnancy || birth.days == nil ? nil : birth
+        let birth = [statedBirth, day].compactMap { $0 }.first { $0.isValid && $0.days != nil } ?? .unknown
+        let death = statedDeath.flatMap { $0.isValid ? $0 : nil } ?? .unknown
+        return LifeDates(birth: birth, isPregnancy: isPregnancy, death: died == true ? death : nil)
     }
+
+    /// What an age counts from: nothing for an expected baby or an unknown birth date.
+    var anchorBirth: StatedDate? { life.anchorBirth }
 }
 
 nonisolated struct BookMilestoneDTO: Decodable, Sendable {

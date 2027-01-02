@@ -326,7 +326,7 @@ struct BookAssembler {
             let names = (sources.photoPeople[image.id] ?? []).compactMap { person[$0]?.name }.filter { !$0.isEmpty }
             return names.count > 1 ? Self.joinNames(names) : ""
         }
-        return RecordAge.text(people.first?.anchorBirth, recordTime: image.recordTime, date: BookDay.date(day), style: .long)
+        return RecordAge.text(people.first?.life, recordTime: image.recordTime, date: BookDay.date(day), style: .long)
     }
 
     private func toPhoto(_ image: BookImageDTO, caption: String = "") -> BookPhoto {
@@ -349,7 +349,7 @@ struct BookAssembler {
             text: m.description.trimmingCharacters(in: .whitespacesAndNewlines),
             context: m.context.trimmingCharacters(in: .whitespacesAndNewlines),
             day: day,
-            detail: RecordAge.text(person[m.personId]?.anchorBirth, recordTime: m.recordTime, date: BookDay.date(day), style: .long),
+            detail: RecordAge.text(person[m.personId]?.life, recordTime: m.recordTime, date: BookDay.date(day), style: .long),
             first: m.category == "first",
             dateLabel: exact ? nil : m.recordTime?.label
         )
@@ -547,9 +547,10 @@ struct BookAssembler {
 
     private func ageLine(for subject: BookPersonDTO) -> String {
         let birthday = BookDay.dayOf(subject.birthday)
-        guard BookDay.isRealDay(birthday), birthday <= start else { return "" }
+        let life = subject.life
+        guard BookDay.isRealDay(birthday), birthday <= start, !life.isAfterDeath(BookDay.date(start)) else { return "" }
         let from = BookDay.monthsOld(birthday, start) / 12
-        let to = BookDay.monthsOld(birthday, BookDay.addDays(end, -1)) / 12
+        let to = BookDay.monthsOld(birthday, life.lastAgedDay(BookDay.date(BookDay.addDays(end, -1))).recordDayKey) / 12
         if from == to { return from == 0 ? "Under one" : "Age \(from)" }
         return "Age \(from) to \(to)"
     }

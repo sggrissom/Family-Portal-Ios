@@ -116,9 +116,31 @@ struct PersonRelationsSection: View {
         }
     }
 
+    /// Partners and former partners can each be changed to the other without removing them first.
+    private func partnershipChange(_ relation: RelationViewDTO) -> (stated: StatedRelation, label: String)? {
+        switch relations.first(where: { $0.edge.id == relation.relationId })?.edge.kind {
+        case .partner where Person.recordsDeaths(candidates):
+            return (.formerPartner, Copy.relations.toFormerPartner)
+        case .formerPartner:
+            return (.partner, Copy.relations.toPartner)
+        default:
+            return nil
+        }
+    }
+
     private func statedRow(_ relation: RelationViewDTO, manageable: Bool) -> some View {
         HStack {
-            relationLabel(relation)
+            VStack(alignment: .leading, spacing: 4) {
+                relationLabel(relation)
+                if manageable, let change = partnershipChange(relation) {
+                    Button(change.label) {
+                        Task { await state(change.stated, with: relation.personId) }
+                    }
+                    .font(.caption)
+                    .buttonStyle(.borderless)
+                    .disabled(isBusy)
+                }
+            }
 
             if manageable {
                 Spacer()
@@ -155,7 +177,7 @@ struct PersonRelationsSection: View {
     private func addControls(suggestions: [CoAnchorSuggestion]) -> some View {
         Picker("Is the", selection: $pickedRelation) {
             Text("Pick one").tag(RelationOption?.none)
-            ForEach(RelationOption.all) { option in
+            ForEach(RelationOption.offered(formerPartners: Person.recordsDeaths(candidates))) { option in
                 Text(option.label).tag(RelationOption?.some(option))
             }
         }
@@ -208,6 +230,19 @@ struct PersonRelationsSection: View {
             )
             pickedRelation = nil
             coAnchorIds = []
+            errorMessage = nil
+            await syncService.pullFamilyData()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func state(_ stated: StatedRelation, with otherId: Int) async {
+        isBusy = true
+        defer { isBusy = false }
+
+        do {
+            graph = try await service.addRelation(personId: personId, anchorId: otherId, stated: stated)
             errorMessage = nil
             await syncService.pullFamilyData()
         } catch {

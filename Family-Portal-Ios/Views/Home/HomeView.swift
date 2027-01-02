@@ -86,10 +86,10 @@ struct HomeView: View {
 
     // MARK: - Memories
 
-    private var memoryPeople: [Int: (name: String, birth: StatedDate?)] {
-        var byId: [Int: (name: String, birth: StatedDate?)] = [:]
+    private var memoryPeople: [Int: (name: String, life: LifeDates)] {
+        var byId: [Int: (name: String, life: LifeDates)] = [:]
         for person in people {
-            if let id = person.serverId { byId[id] = (person.name, person.anchorBirth) }
+            if let id = person.serverId { byId[id] = (person.name, person.life) }
         }
         return byId
     }
@@ -254,7 +254,7 @@ struct HomeView: View {
     }
 
     private func stripPerson(_ person: Person, name: String) -> some View {
-        let age = PersonAge.note(person.birth, isPregnancy: person.isPregnancy)
+        let age = PersonAge.note(person.life)
         return VStack(spacing: 4) {
             PersonAvatarView(person: person, size: 56)
             Text(name)
@@ -263,7 +263,8 @@ struct HomeView: View {
             Text(age)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .lineLimit(person.hasDied ? 2 : 1)
         }
         .frame(width: 72)
         // The whole label is tappable, bounded to this person's strip cell.
@@ -277,15 +278,19 @@ struct HomeView: View {
     /// Birthdays stay at the top; the rest are chores and wait at the bottom, as on the web.
     private static let timelyKinds: Set<String> = ["birthday"]
 
+    private func living(_ nudges: [DashboardNudgeDTO]) -> [DashboardNudgeDTO] {
+        HomeNudges.forLiving(nudges, died: Set(people.filter(\.hasDied).compactMap(\.serverId)))
+    }
+
     private func timely(_ dashboard: GetDashboardResponseDTO) -> [DashboardNudgeDTO] {
         let _ = dismissedVersion
-        return dismissals.visible(dashboard.nudges.filter { Self.timelyKinds.contains($0.kind) }, limit: .max)
+        return dismissals.visible(living(dashboard.nudges).filter { Self.timelyKinds.contains($0.kind) }, limit: .max)
     }
 
     @ViewBuilder
     private func chores(_ dashboard: GetDashboardResponseDTO) -> some View {
         let _ = dismissedVersion
-        let shown = dismissals.visible(dashboard.nudges.filter { !Self.timelyKinds.contains($0.kind) })
+        let shown = dismissals.visible(living(dashboard.nudges).filter { !Self.timelyKinds.contains($0.kind) })
         if !shown.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text(Copy.home.whenYouHaveAMinute)
@@ -408,7 +413,7 @@ struct HomeView: View {
         if !dashboard.onThisDay.isEmpty {
             let byServerId = people.byServerId()
             let names = byServerId.mapValues(\.name.firstName)
-            let birthdays = byServerId.compactMapValues(\.fullBirthday)
+            let lives = byServerId.mapValues(\.life)
             let photosById = photos.byServerId()
             section(Copy.home.onThisDay) {
                 ForEach(dashboard.onThisDay) { year in
@@ -430,7 +435,7 @@ struct HomeView: View {
                             InterviewCardView(model: InterviewCardModel(
                                 answers: answers,
                                 personName: names[personId],
-                                birthday: birthdays[personId],
+                                life: lives[personId],
                                 interview: year.interviews.first { $0.id == answers.interviewId }
                             ))
                         }

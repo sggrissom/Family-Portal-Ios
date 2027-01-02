@@ -38,3 +38,12 @@ enum HomeStrip: Equatable {
         return canChoosePeople ? .choosePeople : .moreFamily
     }
 }
+
+/// A saved dashboard can predate a death, so Home drops the nudges it would no longer make.
+enum HomeNudges {
+    private static let livingKinds: Set<String> = ["birthday", "measure", "interview"]
+
+    static func forLiving(_ nudges: [DashboardNudgeDTO], died: Set<Int>) -> [DashboardNudgeDTO] {
+        nudges.filter { !livingKinds.contains($0.kind) || !died.contains($0.personId) }
+    }
+}

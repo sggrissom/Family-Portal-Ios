@@ -14,6 +14,7 @@ enum SearchLocal {
         let name: String
         var relationship: String?
         var birthday: Date?
+        var death: StatedDate? = nil
     }
 
     struct Moment {
@@ -60,19 +61,18 @@ enum SearchLocal {
         let hasFilters = !parsed.personIds.isEmpty || parsed.ageFromMonth != nil || parsed.year != 0 || parsed.month != 0 || parsed.category != nil
         guard !terms.isEmpty || hasFilters else { return Result() }
 
-        var birthdays: [Int: Date] = [:]
-        for person in people {
-            if let id = person.serverId, let birthday = person.birthday {
-                birthdays[id] = birthday
-            }
-        }
+        let peopleById = Dictionary(
+            people.compactMap { person in person.serverId.map { ($0, person) } },
+            uniquingKeysWith: { _, last in last }
+        )
         func ageMatches(_ personId: Int, at date: Date, _ recordTime: RecordTime? = nil) -> Bool {
             guard let from = parsed.ageFromMonth, let to = parsed.ageToMonth else { return true }
+            let person = peopleById[personId]
             if let recordTime, !recordTime.isExactDay {
-                guard let span = ageSpan(recordTime, personId: personId, birthday: birthdays[personId]) else { return false }
+                guard let span = ageSpan(recordTime, personId: personId, birthday: person?.birthday, death: person?.death) else { return false }
                 return span.lowerBound < to && span.upperBound > from
             }
-            guard let birthday = birthdays[personId] else { return false }
+            guard let person, let birthday = person.birthday, !LifeDates(death: person.death).isAfterDeath(date) else { return false }
             return (from..<to).contains(ageInMonths(birthday: birthday, at: date))
         }
 
@@ -164,8 +164,8 @@ enum SearchLocal {
         return months
     }
 
-    /// The half-open span of someone's age, in months, that an approximate record covers — `AgeMonthsFor` in backend/record_time.go. An age anchored to the person answers without a birthday.
-    static func ageSpan(_ rt: RecordTime, personId: Int, birthday: Date?) -> Range<Int>? {
+    /// The half-open span of someone's age, in months, that an approximate record covers — `AgeMonthsFor` in backend/record_time.go. An age anchored to the person answers without a birthday. Otherwise it stops at the death.
+    static func ageSpan(_ rt: RecordTime, personId: Int, birthday: Date?, death: StatedDate? = nil) -> Range<Int>? {
         if rt.basis == "age", rt.anchorPersonId == personId, personId != 0 {
             switch rt.precision {
             case "month":
@@ -179,8 +179,10 @@ enum SearchLocal {
               let start = DaySummaries.date(of: rt.start),
               let end = DaySummaries.date(of: rt.end),
               let last = utc.date(byAdding: .day, value: -1, to: end) else { return nil }
+        let life = LifeDates(death: death)
+        guard !life.isAfterDeath(start) else { return nil }
         let from = ageInMonths(birthday: birthday, at: start)
-        return from..<max(from + 1, ageInMonths(birthday: birthday, at: last) + 1)
+        return from..<max(from + 1, ageInMonths(birthday: birthday, at: life.lastAgedDay(last)) + 1)
     }
 
     /// A year or month overlaps the record's range. A month with no year matches only a record known to fall inside one such month.

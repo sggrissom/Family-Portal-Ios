@@ -297,8 +297,9 @@ struct WidgetSnapshotBuilder {
 
     // MARK: - Family ages
 
-    /// The Home strip's people, then anyone extended, marked so they show only when chosen — pregnancies first, then `FamilyGroups.chipOrder` — with each day's age and any birthday ahead. Worked out here because the widget has neither `FamilyStrip` nor the birthdays to run it on.
-    func family(_ people: [Person], days: [String]) -> [WidgetFamilyMember] {
+    /// The Home strip's people, then anyone extended, marked so they show only when chosen — pregnancies first, then `FamilyGroups.chipOrder` — with each day's age and any birthday ahead. Nobody who has died. Worked out here because the widget has neither `FamilyStrip` nor the birthdays to run it on.
+    func family(_ roster: [Person], days: [String]) -> [WidgetFamilyMember] {
+        let people = roster.filter { !$0.hasDied }
         let relations = ((try? context.fetch(FetchDescriptor<PersonRelation>())) ?? []).map(\.edge)
         let ordered = people.filter(\.isPregnancy) + FamilyGroups.chipOrder(people: people, relations: relations, ownFamilyId: ownFamilyId)
         let names = FamilyGroups.chipLabels(ordered)
@@ -309,7 +310,7 @@ struct WidgetSnapshotBuilder {
             var member = WidgetFamilyMember(personId: Self.serverId(person), name: name, ageByDay: [:], extended: hasImmediate && person.isExtended ? true : nil)
             for day in days {
                 guard let today = Self.recordDate(day) else { continue }
-                member.ageByDay[day] = PersonAge.note(person.birth, isPregnancy: person.isPregnancy, today: today)
+                member.ageByDay[day] = PersonAge.note(person.life, today: today)
                 if let birthday = person.fullBirthday, let ahead = Self.nextBirthday(birthday, from: today),
                    ahead.inDays <= WidgetCopy.birthdayLookaheadDays {
                     member.birthdayByDay[day] = WidgetBirthday(

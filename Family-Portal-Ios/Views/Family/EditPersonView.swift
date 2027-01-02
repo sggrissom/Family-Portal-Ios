@@ -14,6 +14,7 @@ struct EditPersonView: View {
     @State private var gender: Gender
     @State private var born: StatedDateForm
     @State private var isPregnancy: Bool
+    @State private var death: DeathForm
     @State private var isSaving = false
 
     init(person: Person) {
@@ -22,10 +23,22 @@ struct EditPersonView: View {
         _gender = State(initialValue: person.gender)
         _born = State(initialValue: StatedDateForm(person.birth))
         _isPregnancy = State(initialValue: person.isPregnancy)
+        _death = State(initialValue: DeathForm(person.death))
     }
 
     private var fullOnly: Bool {
         person.birth.kind == .day && !Person.acceptsIncompleteBirths(people)
+    }
+
+    private var asksAboutDeath: Bool {
+        !isPregnancy && (person.died != nil || Person.recordsDeaths(people))
+    }
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespaces).isEmpty
+            && BirthDateSection.canSave(born, isPregnancy: isPregnancy)
+            && death.canSave(birth: born.stated, isPregnancy: isPregnancy)
+            && !isSaving
     }
 
     var body: some View {
@@ -46,6 +59,10 @@ struct EditPersonView: View {
 
                 // The flag is sent on every save whether or not it is on screen: `UpdatePerson` assigns it unconditionally, so an editor that left it out would quietly un-pregnancy the record.
                 BirthDateSection(born: $born, isPregnancy: $isPregnancy, fullOnly: fullOnly)
+
+                if asksAboutDeath {
+                    DeathSection(death: $death, birth: born.stated)
+                }
 
                 // Relationships live on the server and are named from the whole graph, so there is nothing to show for a person it has never seen.
                 if let personId = person.serverId {
@@ -68,7 +85,7 @@ struct EditPersonView: View {
                     Button("Save") {
                         savePerson()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !BirthDateSection.canSave(born, isPregnancy: isPregnancy) || isSaving)
+                    .disabled(!canSave)
                 }
             }
         }
@@ -86,6 +103,8 @@ struct EditPersonView: View {
         let birthChanged = born.stated != person.birth || isPregnancy != person.isPregnancy
         if born.stated != person.birth { person.birth = born.stated }
         person.isPregnancy = isPregnancy
+        let died = death.death(isPregnancy: isPregnancy)
+        if died != person.death { person.death = died }
 
         Task {
             do {

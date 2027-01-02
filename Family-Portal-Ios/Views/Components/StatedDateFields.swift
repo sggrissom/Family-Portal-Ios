@@ -97,3 +97,25 @@ struct BirthDateSection: View {
         }
     }
 }
+
+/// Marks that someone has died, with a date only if it is known — the web's `DeathFields`.
+struct DeathSection: View {
+    @Binding var death: DeathForm
+    let birth: StatedDate
+
+    var body: some View {
+        Section {
+            Toggle(Copy.death.mark, isOn: $death.died)
+            if death.died {
+                StatedDateFields(label: Copy.death.date, form: $death.date)
+            }
+        } footer: {
+            if let problem = death.problem(birth: birth) {
+                Text(problem)
+                    .foregroundStyle(.red)
+            } else if death.died {
+                Text(Copy.death.hint)
+            }
+        }
+    }
+}
