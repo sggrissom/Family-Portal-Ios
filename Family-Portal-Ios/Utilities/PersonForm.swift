@@ -24,14 +24,15 @@ struct PersonForm {
         if name != opened.name { person.name = name }
         if gender != opened.gender { person.gender = gender }
 
-        let dateChanged = born.stated != opened.born.stated
-        let pregnancyChanged = isPregnancy != opened.isPregnancy
-        if dateChanged { person.birth = born.stated }
-        // A due date and a birth date are told apart only by this, so it goes with the date that was entered.
-        if dateChanged || pregnancyChanged { person.isPregnancy = isPregnancy }
+        // Only the flag tells a due date from a birth date, so the two are written together, as the form showed them.
+        let birthChanged = born.stated != opened.born.stated || isPregnancy != opened.isPregnancy
+        if birthChanged {
+            person.birth = born.stated
+            person.isPregnancy = isPregnancy
+        }
 
         let deathChanged = diedOn != opened.diedOn
         if deathChanged { person.death = diedOn }
-        return (dateChanged || pregnancyChanged, deathChanged)
+        return (birthChanged, deathChanged)
     }
 }

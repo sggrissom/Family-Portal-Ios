@@ -8,13 +8,13 @@ import Testing
 @Suite("Person edits")
 struct PersonEditTests {
 
-    nonisolated private static let undated = "0001-01-01T00:00:00Z"
+    nonisolated fileprivate static let undated = "0001-01-01T00:00:00Z"
     private static let year1950 = StatedDate(kind: .year, value: "1950")
     private static let may1950 = StatedDate(kind: .month, value: "1950-05")
     private static let full1950 = StatedDate(kind: .day, value: "1950-05-03")
     private static let died2004 = StatedDate(kind: .year, value: "2004")
 
-    private static func fixture(_ birth: StatedDate, name: String = "Nana", death: StatedDate? = nil, isPregnancy: Bool = false) -> [String: Any] {
+    nonisolated fileprivate static func fixture(_ birth: StatedDate, name: String = "Nana", death: StatedDate? = nil, isPregnancy: Bool = false) -> [String: Any] {
         Fixture.person(
             id: 12,
             name: name,
@@ -153,7 +153,93 @@ struct PersonEditTests {
         #expect(harness.server.requests(for: "rpc/GetPerson").isEmpty)
     }
 
+    private nonisolated static func day(_ value: String) -> StatedDate { StatedDate(kind: .day, value: value) }
+
+    private static let phones: [(what: String, birth: StatedDate, isPregnancy: Bool)] = [
+        ("expected", day("2026-11-08"), true),
+        ("born", day("2026-11-02"), false),
+        ("incomplete", StatedDate(kind: .month, value: "2026-11"), false),
+    ]
+
+    private static let servers: [(what: String, held: PersonServer.Held)] = [
+        ("expected", .init(birth: day("2026-11-15"), isPregnancy: true)),
+        ("born", .init(birth: day("2026-10-28"))),
+        ("born, died", .init(birth: day("2026-10-28"), death: day("2026-10-30"))),
+        ("incomplete", .init(birth: StatedDate(kind: .month, value: "2026-10"))),
+        ("incomplete, died", .init(birth: StatedDate(kind: .month, value: "2026-10"), death: day("2026-10-30"))),
+    ]
+
+    /// The server takes these as a change of birth date, as it always has from a device that is behind.
+    private static let overwritten: Set<String> = ["expected/expected", "expected/born", "born/expected", "born/born"]
+
+    @Test("A rename lands whatever the phone and the server each hold, alone or merged into a queued edit", arguments: [false, true])
+    func renameMatrix(merged: Bool) async throws {
+        for phone in Self.phones {
+            for server in Self.servers {
+                let pair = "\(phone.what)/\(server.what)"
+                let (harness, person) = try Self.offline(Self.fixture(phone.birth, isPregnancy: phone.isPregnancy))
+                let fake = PersonServer(server.held, on: harness.server)
+                if merged { try await Self.edit(person, in: harness) { $0.gender = .female } }
+                try await Self.edit(person, in: harness) { $0.name = "Nan" }
+                let requests = try await Self.sent(harness).count
+
+                var expected = server.held
+                expected.name = "Nan"
+                if Self.overwritten.contains(pair) {
+                    expected.birth = phone.birth
+                    expected.isPregnancy = phone.isPregnancy
+                }
+                #expect(fake.held == expected, "\(pair)")
+                #expect(requests <= 2, "\(pair)")
+                #expect(await harness.service.syncQueue.count() == 0, "\(pair)")
+                #expect(person.birth == expected.birth, "\(pair)")
+                #expect(person.death == expected.death, "\(pair)")
+            }
+        }
+    }
+
+    @Test("A refused birth date the user did change is not replaced by the server's", arguments: [false, true])
+    func refusedBirth(merged: Bool) async throws {
+        let (harness, person) = try Self.offline(Self.fixture(Self.day("2026-11-08"), isPregnancy: true))
+        let held = PersonServer.Held(birth: StatedDate(kind: .month, value: "2026-10"), death: Self.day("2026-10-30"))
+        let fake = PersonServer(held, on: harness.server)
+        try await Self.edit(person, in: harness) { $0.born = StatedDateForm(Self.day("2026-11-20")) }
+        if merged { try await Self.edit(person, in: harness) { $0.name = "Nan" } }
+
+        #expect(try await Self.sent(harness).count == 1)
+        #expect(harness.server.requests(for: "rpc/GetPerson").isEmpty)
+        #expect(fake.held == held)
+        #expect(await harness.service.syncQueue.allOperations().first?.retryCount == 1)
+    }
+
+    @Test("A refused death stays refused after one more try with the server's birth date", arguments: [false, true])
+    func refusedDeath(merged: Bool) async throws {
+        let (harness, person) = try Self.offline(Self.fixture(StatedDate(kind: .month, value: "2026-11")))
+        let held = PersonServer.Held(birth: Self.day("2026-11-15"), isPregnancy: true)
+        let fake = PersonServer(held, on: harness.server)
+        try await Self.edit(person, in: harness) { $0.death = DeathForm(Self.day("2026-11-30")) }
+        if merged { try await Self.edit(person, in: harness) { $0.name = "Nan" } }
+
+        #expect(try await Self.sent(harness).count == 2)
+        #expect(fake.held == held)
+        #expect(await harness.service.syncQueue.allOperations().first?.retryCount == 1)
+    }
+
     // MARK: - A sync while the form is open
+
+    @Test("Saying a baby is born states the date the form showed, not one a sync moved it to", arguments: [false, true])
+    func flagWithShownDate(merged: Bool) async throws {
+        let shown = Self.day("2026-11-01")
+        let (harness, person) = try Self.offline(Self.fixture(shown, isPregnancy: true))
+        if merged { try await Self.edit(person, in: harness) { $0.gender = .female } }
+        let moved = Self.fixture(Self.day("2099-01-30"), isPregnancy: true)
+        try await Self.edit(person, in: harness, syncing: moved) { $0.isPregnancy = false }
+
+        let bodies = try await Self.sent(harness)
+        #expect(bodies.count == 1)
+        Self.expect(bodies.first, name: "Nana", birthdate: "2026-11-01", birth: shown, died: nil, death: nil)
+        #expect(bodies.first?["isPregnancy"] as? Bool == false)
+    }
 
     @Test("A sync that lands while the form is open is kept")
     func syncWhileOpen() async throws {
@@ -297,5 +383,69 @@ struct PersonEditTests {
         await Self.queued(Self.olderPayloads[0], for: person, in: harness)
         try await Self.edit(person, in: harness) { $0.name = "Nan" }
         Self.expect(try await Self.sent(harness).first, name: "Nan", birthdate: "1950-05-03", birth: nil, died: nil, death: nil)
+    }
+}
+
+/// One person as `UpdatePerson` in backend/person.go keeps and checks them.
+private nonisolated final class PersonServer: @unchecked Sendable {
+    struct Held: Equatable, Sendable {
+        var name = "Nana"
+        var birth: StatedDate
+        var isPregnancy = false
+        var death: StatedDate? = nil
+    }
+
+    private struct Edit: Decodable {
+        let name: String
+        let birthdate: String
+        let isPregnancy: Bool
+        let statedBirth: StatedDate?
+        let died: Bool?
+        let statedDeath: StatedDate?
+    }
+
+    private let lock = NSLock()
+    private var current: Held
+
+    var held: Held { lock.withLock { current } }
+
+    init(_ held: Held, on server: FakeHTTPServer) {
+        current = held
+        server.route("rpc/GetPerson") { _ in self.answer() }
+        server.route("rpc/UpdatePerson") { request in
+            if let refusal = self.update(request.body) { return .status(400, message: refusal) }
+            return self.answer()
+        }
+    }
+
+    private func answer() -> FakeHTTPServer.Response {
+        let held = self.held
+        return .json(["person": PersonEditTests.fixture(held.birth, name: held.name, death: held.death, isPregnancy: held.isPregnancy)])
+    }
+
+    private func update(_ body: Data) -> String? {
+        guard let edit = try? JSONDecoder().decode(Edit.self, from: body) else { return "Unreadable" }
+        return lock.withLock {
+            var next = current
+            next.name = edit.name
+            if let stated = edit.statedBirth {
+                next.birth = stated
+            } else if current.birth.kind == .day {
+                if edit.birthdate.isEmpty { return "Birthdate is required" }
+                next.birth = StatedDate(kind: .day, value: edit.birthdate)
+            }
+            next.isPregnancy = edit.isPregnancy
+            if next.isPregnancy && next.birth.kind != .day { return "An expected baby needs a due date" }
+
+            if let died = edit.died { next.death = died ? (edit.statedDeath ?? current.death ?? .unknown) : nil }
+            if let death = next.death {
+                if next.isPregnancy { return "Enter a birth date before marking that someone has died" }
+                if let last = death.days?.last, let first = next.birth.days?.first, last < first {
+                    return "The date of death can't be before the birth date"
+                }
+            }
+            current = next
+            return nil
+        }
     }
 }

@@ -469,26 +469,29 @@ final class SyncService {
             died: payload.died,
             statedDeath: payload.statedDeath
         )
-        let response = try await sendPersonEdit(request)
+        let response = try await sendPersonEdit(request, changesBirth: payload.birthChanged || payload.statedBirth != nil)
         applyPersonDTO(response.person, to: person)
         person.isExtended = response.person.extended
         try modelContext.save()
         if payload.birthChanged { needsPullAfterQueue = true }
     }
 
-    /// An edit that says nothing about the birth date is refused when the server has since been given a full one, so that one is read and sent back.
-    private func sendPersonEdit(_ request: UpdatePersonRequestDTO) async throws -> UpdatePersonResponseDTO {
+    /// `UpdatePerson` needs a birth date and the pregnancy flag even from an edit that changed neither, and refuses this device's when they no longer fit what it holds. Such an edit is sent once more with the server's own.
+    /// A refusal of something the edit did change comes back again, and is thrown.
+    private func sendPersonEdit(_ request: UpdatePersonRequestDTO, changesBirth: Bool) async throws -> UpdatePersonResponseDTO {
         do {
             return try await apiClient.callRPC(.updatePerson, payload: request)
         } catch let error as APIError {
-            guard case .server(statusCode: 400, message: _) = error, request.birthdate.isEmpty, request.statedBirth == nil else { throw error }
+            guard case .server(statusCode: 400, message: _) = error, !changesBirth else { throw error }
             let held: UpdatePersonResponseDTO = try await apiClient.callRPC(.getPerson, payload: GetPersonRequestDTO(id: request.id))
-            guard let birthday = held.person.birth.fullDate else { throw error }
+            // Blank for an incomplete date, which the server then keeps.
+            let birthdate = held.person.birth.fullDate.map(dateToAPIString) ?? ""
+            guard birthdate != request.birthdate || held.person.isPregnancy != request.isPregnancy else { throw error }
             return try await apiClient.callRPC(.updatePerson, payload: UpdatePersonRequestDTO(
                 id: request.id,
                 name: request.name,
                 gender: request.gender,
-                birthdate: dateToAPIString(birthday),
+                birthdate: birthdate,
                 isPregnancy: held.person.isPregnancy,
                 statedBirth: nil,
                 died: request.died,
