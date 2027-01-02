@@ -49,6 +49,17 @@ struct FamilyGroupsTests {
 
     // MARK: - Bands
 
+    @Test("A former partner stays level, after the partner")
+    func formerPartnerIsLevel() {
+        let household = Household()
+        let jo = Self.person("Jo", id: 6, born: (1980, 1, 1))
+        let edges = household.edges + [RelationEdge(id: 7, fromId: 6, toId: 2, kind: .formerPartner)]
+
+        let groups = FamilyGroups.group(people: household.people + [jo], relations: edges)
+
+        #expect(groups.map { $0.people.map(\.name) } == [["Rose"], ["Ruth", "Steven", "Jo"], ["Mia", "Ben"]])
+    }
+
     @Test("Generations are named from the youngest upward, oldest band first")
     func generationsAreNamedFromTheBottom() {
         let household = Household()

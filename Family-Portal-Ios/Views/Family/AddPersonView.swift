@@ -21,6 +21,7 @@ struct AddPersonView: View {
     @State private var gender: Gender = .other
     @State private var born = StatedDateForm(day: Date())
     @State private var isPregnancy = false
+    @State private var death = DeathForm()
     @State private var isExtended: Bool
     @State private var isSaving = false
 
@@ -59,6 +60,21 @@ struct AddPersonView: View {
         return RelationGraph.partnerChildren(relations.map(\.edge), stated: relation?.stated, anchorId: anchorRemoteId)
     }
 
+    private var partnerChildrenKey: [Int] {
+        [relation?.stated.rawValue ?? 0, anchorRemoteId ?? 0] + partnerChildren
+    }
+
+    private var asksAboutDeath: Bool {
+        Person.recordsDeaths(people) && DeathForm.isOffered(birth: born.stated, isPregnancy: isPregnancy)
+    }
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespaces).isEmpty
+            && BirthDateSection.canSave(born, isPregnancy: isPregnancy)
+            && (!asksAboutDeath || death.canSave(birth: born.stated, isPregnancy: isPregnancy))
+            && !isSaving
+    }
+
     private var parentWord: String {
         switch gender {
         case .female: return "mother"
@@ -87,7 +103,7 @@ struct AddPersonView: View {
                     Section {
                         Picker("Is the", selection: $relation) {
                             Text("Not saying yet").tag(RelationOption?.none)
-                            ForEach(RelationOption.all) { option in
+                            ForEach(RelationOption.offered(formerPartners: Person.recordsDeaths(people))) { option in
                                 Text(option.label).tag(RelationOption?.some(option))
                             }
                         }
@@ -137,6 +153,10 @@ struct AddPersonView: View {
 
                 BirthDateSection(born: $born, isPregnancy: $isPregnancy, fullOnly: !Person.acceptsIncompleteBirths(people))
 
+                if asksAboutDeath {
+                    DeathSection(death: $death, birth: born.stated)
+                }
+
                 Section {
                     Picker(Copy.people.group, selection: $isExtended) {
                         Text(Copy.people.immediate).tag(false)
@@ -158,7 +178,7 @@ struct AddPersonView: View {
                     Button("Save") {
                         savePerson()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !BirthDateSection.canSave(born, isPregnancy: isPregnancy) || isSaving)
+                    .disabled(!canSave)
                 }
             }
             .onAppear {
@@ -180,9 +200,9 @@ struct AddPersonView: View {
             )) { _, _ in
                 coAnchorIds = CoAnchorPicker.defaultSelection(coAnchorSuggestions)
             }
-            // All ticked whenever the partner's anchor changes, as on the web; a hand-made untick survives anything else.
-            .onChange(of: partnerChildren, initial: true) { _, children in
-                partnerChildIds = children
+            // Ticked afresh whenever the relationship or its anchor changes, as on the web; a hand-made untick survives anything else.
+            .onChange(of: partnerChildrenKey, initial: true) { _, _ in
+                partnerChildIds = RelationGraph.tickedPartnerChildren(relations.map(\.edge), stated: relation?.stated, anchorId: anchorRemoteId ?? 0)
             }
         }
     }
@@ -196,6 +216,9 @@ struct AddPersonView: View {
             isExtended: isExtended
         )
         person.birth = born.stated
+        if asksAboutDeath, let died = death.death(isPregnancy: isPregnancy) {
+            person.death = died
+        }
         modelContext.insert(person)
 
         // Read before the task suspends: the relationship travels with the create, and the pickers are gone by the time it runs.

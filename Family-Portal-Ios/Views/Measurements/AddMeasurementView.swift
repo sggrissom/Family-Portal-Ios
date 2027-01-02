@@ -194,7 +194,7 @@ struct AddMeasurementView: View {
         unitsFor = person.id
         let prefs = defaults.unitPrefs
         let key = person.id.uuidString
-        let ageMonths = person.fullBirthday.map { AgeSteps.monthsOld(birthday: $0, at: date) }
+        let ageMonths = person.life.birthday(on: date).map { AgeSteps.monthsOld(birthday: $0, at: date) }
         entry.heightUnit = Checkup.defaultHeightUnit(prefs, personKey: key, personGrowth: person.growthData)
         entry.weightUnit = Checkup.defaultWeightUnit(prefs, personKey: key, ageMonths: ageMonths)
     }
@@ -222,7 +222,7 @@ struct AddMeasurementView: View {
         // Far outside the range for the age, or a big jump: probably a typo or the wrong unit. Said once; a second Save keeps it.
         let warning = Checkup.plausibilityWarning(
             checked.measurements,
-            ageMonths: person.fullBirthday.map { Double(AgeSteps.monthsOld(birthday: $0, at: date)) },
+            ageMonths: person.life.birthday(on: date).map { Double(AgeSteps.monthsOld(birthday: $0, at: date)) },
             gender: person.gender,
             growth: person.growthData,
             now: Date()

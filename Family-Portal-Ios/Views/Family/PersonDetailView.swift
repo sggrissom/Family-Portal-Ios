@@ -168,10 +168,15 @@ struct PersonDetailView: View {
                 }
                 .accessibilityLabel("\(person.name), switch person")
 
-                let age = PersonAge.profileLine(person.birth, isPregnancy: person.isPregnancy)
+                let age = PersonAge.profileLine(person.life)
                 if !age.isEmpty {
                     Text(age)
                         .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(person.life.details, id: \.self) { detail in
+                    Text(detail)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 if let relationship = person.relationship {
@@ -255,7 +260,7 @@ struct PersonDetailView: View {
         case .interviews:
             // `GetPersonInterviews` is addressed by server id, like a person's season.
             if let remoteId = person.serverId {
-                PersonInterviewsTab(personId: remoteId, personName: person.name, canContribute: canEdit)
+                PersonInterviewsTab(personId: remoteId, personName: person.name, hasDied: person.hasDied, canContribute: canEdit)
                     .id(remoteId)
             } else {
                 ContentUnavailableView("Not synced yet", systemImage: "icloud.and.arrow.up")

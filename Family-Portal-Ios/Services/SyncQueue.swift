@@ -118,6 +118,9 @@ nonisolated struct CreatePersonPayload: Codable, Sendable {
     @OrZero var extended: Bool = false
     /// Replaces `birthdate`. Absent from operations queued by an earlier build.
     var statedBirth: StatedDate? = nil
+    /// Both absent for the living, and from operations queued by an earlier build.
+    var died: Bool? = nil
+    var statedDeath: StatedDate? = nil
 }
 
 nonisolated struct UpdatePersonPayload: Codable, Sendable {
@@ -127,6 +130,9 @@ nonisolated struct UpdatePersonPayload: Codable, Sendable {
     @OrZero var isPregnancy: Bool = false
     /// Replaces `birthdate`. Absent when the server never said what it holds, so that it keeps an incomplete date this device hasn't seen.
     var statedBirth: StatedDate? = nil
+    /// Each absent when the server never said, or said something this build couldn't read, so that it keeps what it holds.
+    var died: Bool? = nil
+    var statedDeath: StatedDate? = nil
     /// The server re-dates the photos and moments placed by this person's age, so they are pulled again.
     @OrZero var birthChanged: Bool = false
 }

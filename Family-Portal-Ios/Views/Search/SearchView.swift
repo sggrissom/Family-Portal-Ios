@@ -326,8 +326,7 @@ struct SearchView: View {
                 PersonRowView(
                     name: person.name,
                     relationship: person.relationship,
-                    birth: person.birth,
-                    isPregnancy: person.isPregnancy,
+                    life: person.life,
                     profilePhotoRemoteId: person.profilePhotoId,
                     crop: ProfilePhotoCrop(x: person.profileCropX, y: person.profileCropY, scale: person.profileCropScale),
                     avatarSize: 44
@@ -393,11 +392,11 @@ struct SearchView: View {
             case .interview(let answers):
                 let personId = answers.answers.first?.personId ?? 0
                 let name = localPeople[personId]?.name ?? responsePeople[personId]?.name
-                let birthday = localPeople[personId]?.fullBirthday ?? responsePeople[personId]?.fullBirthday
+                let life = localPeople[personId]?.life ?? responsePeople[personId]?.life
                 InterviewCardView(model: InterviewCardModel(
                     answers: answers,
                     personName: name?.firstName,
-                    birthday: birthday,
+                    life: life,
                     interview: interviews[answers.interviewId]
                 ))
             }
@@ -611,7 +610,7 @@ struct SearchView: View {
         let result = SearchLocal.search(
             parsed,
             people: people.map { person in
-                SearchLocal.Person(id: person.id, serverId: person.serverId, name: person.name, relationship: person.relationship, birthday: person.birthday)
+                SearchLocal.Person(id: person.id, serverId: person.serverId, name: person.name, relationship: person.relationship, birthday: person.birthday, death: person.death)
             },
             moments: milestones.map { moment in
                 SearchLocal.Moment(

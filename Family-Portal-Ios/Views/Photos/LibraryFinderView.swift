@@ -130,12 +130,12 @@ struct LibraryAgesView: View {
 
     private var windows: [LibraryFinder.AgeWindow] {
         guard let birthday = person.birthday else { return [] }
-        return LibraryFinder.windows(birthday: birthday).filter { !LibraryFinder.isBeforeLibrary($0, start: libraryStart) }
+        return LibraryFinder.windows(birthday: birthday, lastDay: person.life.lastAgedDay()).filter { !LibraryFinder.isBeforeLibrary($0, start: libraryStart) }
     }
 
     private var hidesEarlierAges: Bool {
         guard let birthday = person.birthday else { return false }
-        return windows.count < LibraryFinder.windows(birthday: birthday).count
+        return windows.count < LibraryFinder.windows(birthday: birthday, lastDay: person.life.lastAgedDay()).count
     }
 
     var body: some View {
@@ -215,7 +215,7 @@ struct LibraryCoverageView: View {
 
     private func childhood(_ person: Person) -> [LibraryFinder.AgeWindow] {
         guard let birthday = person.birthday else { return [] }
-        return LibraryFinder.childhood(LibraryFinder.windows(birthday: birthday))
+        return LibraryFinder.childhood(LibraryFinder.windows(birthday: birthday, lastDay: person.life.lastAgedDay()))
     }
 
     var body: some View {

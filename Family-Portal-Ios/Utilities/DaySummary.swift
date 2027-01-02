@@ -198,16 +198,17 @@ enum DaySummaries {
         return DaySummary(day: recordTime.start, period: recordTime.groupLabel, periodFrom: recordTime.start, periodTo: last)
     }
 
-    /// Each day in the range someone turns a year older, up to `maxAge`. Pregnancies and the day of birth itself are skipped.
+    /// Each day in the range someone turns a year older, up to `maxAge`. Pregnancies, the day of birth itself and days after a death are skipped.
     static func birthdaysBetween(
         _ people: [Person],
         from: String,
         to: String,
         maxAge: Int = .max
     ) -> [String: [DayBirthday]] {
-        let born: [(Person, DateComponents)] = people.compactMap { person in
+        let born: [(Person, DateComponents, String)] = people.compactMap { person in
             guard !person.isPregnancy, let birthday = person.birthday else { return nil }
-            return (person, birthday.recordDay)
+            let lastDay = Self.date(of: to).map { person.life.lastAgedDay($0).recordDayKey }
+            return (person, birthday.recordDay, lastDay ?? to)
         }
         guard !born.isEmpty else { return [:] }
 
@@ -215,7 +216,7 @@ enum DaySummaries {
         for day in eachDay(from: from, to: to) {
             let parts = day.split(separator: "-").compactMap { Int($0) }
             guard parts.count == 3 else { continue }
-            for (person, birth) in born {
+            for (person, birth, lastDay) in born where day <= lastDay {
                 let age = parts[0] - (birth.year ?? 0)
                 guard age > 0, age <= maxAge, birth.month == parts[1], birth.day == parts[2] else { continue }
                 byDay[day, default: []].append(DayBirthday(personId: person.id, age: age))

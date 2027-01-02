@@ -134,20 +134,20 @@ struct StatedDateTests {
     @Test("A list says what the family knows and no more", arguments: notes.indices)
     func note(_ index: Int) {
         let (birth, expected) = Self.notes[index]
-        #expect(PersonAge.note(birth, isPregnancy: false, today: Self.day("2026-09-27")) == expected)
+        #expect(PersonAge.note(LifeDates(birth: birth), today: Self.day("2026-09-27")) == expected)
     }
 
     @Test("A due date counts down")
     func dueDate() {
-        let due = StatedDate(kind: .day, value: "2026-11-01")
-        #expect(PersonAge.note(due, isPregnancy: true, today: Self.day("2026-09-27")) == "Due in 5w")
-        #expect(PersonAge.profileLine(due, isPregnancy: true, today: Self.day("2026-09-27")) == "Due in 5w")
+        let due = LifeDates(birth: StatedDate(kind: .day, value: "2026-11-01"), isPregnancy: true)
+        #expect(PersonAge.note(due, today: Self.day("2026-09-27")) == "Due in 5w")
+        #expect(PersonAge.profileLine(due, today: Self.day("2026-09-27")) == "Due in 5w")
     }
 
     @Test("A profile gives the age and the birth date as known")
     func profileLine() {
         func line(_ kind: StatedDate.Kind, _ value: String) -> String {
-            PersonAge.profileLine(StatedDate(kind: kind, value: value), isPregnancy: false, today: Self.day("2026-09-27"))
+            PersonAge.profileLine(LifeDates(birth: StatedDate(kind: kind, value: value)), today: Self.day("2026-09-27"))
         }
         let full = line(.day, "2023-05-02")
         #expect(full.hasPrefix("3 years 4 months · born "))
@@ -166,7 +166,7 @@ struct StatedDateTests {
 struct RecordAgeTests {
 
     private func age(_ kind: StatedDate.Kind, _ value: String, on day: String, _ style: RecordAge.Style = .short) -> String {
-        RecordAge.text(StatedDate(kind: kind, value: value), recordTime: .exact(day: day), date: StatedDateTests.day(day), style: style)
+        RecordAge.text(LifeDates(birth: StatedDate(kind: kind, value: value)), recordTime: .exact(day: day), date: StatedDateTests.day(day), style: style)
     }
 
     @Test("Exact for a full birthday")
@@ -210,6 +210,6 @@ struct RecordAgeTests {
         var sometime = RecordTime()
         sometime.precision = "year"
         sometime.from = "1957"
-        #expect(RecordAge.text(StatedDate(kind: .year, value: "1950"), recordTime: sometime, date: StatedDateTests.day("1957-01-01")) == "")
+        #expect(RecordAge.text(LifeDates(birth: StatedDate(kind: .year, value: "1950")), recordTime: sometime, date: StatedDateTests.day("1957-01-01")) == "")
     }
 }

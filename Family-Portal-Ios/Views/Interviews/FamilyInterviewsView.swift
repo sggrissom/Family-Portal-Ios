@@ -82,6 +82,7 @@ struct FamilyInterviewsView: View {
         let person = row.person
         let local = people.first { $0.serverId == person.id }
         let canContribute = authService.access.canContribute(person.familyId)
+        let hasDied = person.life.hasDied || local?.hasDied == true
         return VStack(alignment: .leading, spacing: 8) {
             NavigationLink {
                 if let local {
@@ -98,14 +99,14 @@ struct FamilyInterviewsView: View {
                             .foregroundStyle(.primary)
                         Text(row.last.id > 0
                              ? Copy.interview.family.last(
-                                age: Interviews.ageYears(birthday: person.fullBirthday, at: row.last.date),
+                                age: Interviews.ageYears(birthday: person.life.birthday(on: row.last.date), at: row.last.date),
                                 date: row.last.date.displayDay().formatted(date: .long, time: .omitted),
                                 count: row.count
                              )
                              : Copy.interview.family.never)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        if row.due && row.inProgress.id == 0 {
+                        if row.due && row.inProgress.id == 0 && !hasDied {
                             Text(Copy.interview.family.due)
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
@@ -123,7 +124,7 @@ struct FamilyInterviewsView: View {
                             InterviewAskView(interviewId: row.inProgress.id)
                         }
                         .buttonStyle(.borderedProminent)
-                    } else {
+                    } else if !hasDied {
                         NavigationLink(Copy.interview.family.start) {
                             InterviewSetupView(personId: person.id)
                         }

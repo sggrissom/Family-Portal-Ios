@@ -89,10 +89,10 @@ struct ExploreView: View {
 
     // MARK: - Previews
 
-    private var memoryPeople: [Int: (name: String, birth: StatedDate?)] {
-        var byId: [Int: (name: String, birth: StatedDate?)] = [:]
+    private var memoryPeople: [Int: (name: String, life: LifeDates)] {
+        var byId: [Int: (name: String, life: LifeDates)] = [:]
         for person in people {
-            if let id = person.serverId { byId[id] = (person.name, person.anchorBirth) }
+            if let id = person.serverId { byId[id] = (person.name, person.life) }
         }
         return byId
     }

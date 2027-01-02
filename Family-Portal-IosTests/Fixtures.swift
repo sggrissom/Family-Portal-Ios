@@ -19,7 +19,9 @@ nonisolated enum Fixture {
         relationship: String? = nil,
         isPregnancy: Bool = false,
         extended: Bool? = nil,
-        statedBirth: [String: String]? = nil
+        statedBirth: [String: String]? = nil,
+        died: Bool? = nil,
+        statedDeath: [String: String]? = nil
     ) -> [String: Any] {
         var person: [String: Any] = [
             "id": id,
@@ -36,6 +38,12 @@ nonisolated enum Fixture {
         }
         if let statedBirth {
             person["statedBirth"] = statedBirth
+        }
+        if let died {
+            person["died"] = died
+        }
+        if let statedDeath {
+            person["statedDeath"] = statedDeath
         }
         if let profilePhotoId {
             person["profilePhotoId"] = profilePhotoId

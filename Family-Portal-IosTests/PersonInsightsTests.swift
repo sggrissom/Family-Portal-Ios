@@ -48,10 +48,10 @@ struct PersonInsightsTests {
             GetPersonPhotoInsightsResponseDTO.self,
             from: JSONSerialization.data(withJSONObject: Self.json)
         )
-        let birth = StatedDate(kind: .day, value: "2024-07-05")
-        #expect(response.growingUp[0].label(birth: birth) == "6 mo")
-        #expect(response.growingUp[1].label(birth: birth) == "2019")
-        #expect(response.growingUp[0].label(birth: nil) == "2025")
+        let life = LifeDates(birth: StatedDate(kind: .day, value: "2024-07-05"))
+        #expect(response.growingUp[0].label(life: life) == "6 mo")
+        #expect(response.growingUp[1].label(life: life) == "2019")
+        #expect(response.growingUp[0].label(life: LifeDates()) == "2025")
     }
 
     @Test("The crop is a padded square in pixels, centred on the face")

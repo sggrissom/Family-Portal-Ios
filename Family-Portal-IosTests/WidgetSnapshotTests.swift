@@ -187,6 +187,21 @@ struct WidgetSnapshotBuilderTests {
         #expect(fixture.store.hasImage("101.jpg"))
     }
 
+    @Test("Someone who has died is left out of the family ages and birthdays")
+    func familyLeavesOutTheDead() throws {
+        let fixture = try Self.fixture()
+        fixture.clara.birth = StatedDate(kind: .day, value: "2020-10-12")
+        let nana = Person(remoteId: "8", name: "Nana", gender: .female)
+        nana.birth = StatedDate(kind: .day, value: "1931-10-12")
+        nana.death = .unknown
+        fixture.context.insert(nana)
+
+        let family = fixture.builder().family([fixture.clara, nana], days: ["2026-10-11"])
+
+        #expect(family.map(\.name) == ["Clara"])
+        #expect(family.first?.birthdayByDay.keys.sorted() == ["2026-10-11"])
+    }
+
     @Test("Fourteen days of on-this-day, each with its own window")
     func horizon() async throws {
         let fixture = try Self.fixture()

@@ -57,11 +57,11 @@ final class SpotlightIndexer {
         let people = (try? context.fetch(FetchDescriptor<Person>())) ?? []
         for person in people {
             guard let id = person.serverId else { continue }
-            let born = person.anchorBirth.map { $0.fullDate?.displayDay().formatted(date: .long, time: .omitted) ?? ($0.isYearOnly ? $0.value : $0.label) }
+            let born = person.hasDied ? nil : person.anchorBirth.map { $0.fullDate?.displayDay().formatted(date: .long, time: .omitted) ?? ($0.isYearOnly ? $0.value : $0.label) }
             entries.append(Entry(
                 id: "/profile/\(id)",
                 title: person.name,
-                text: born.map { "Born \($0)" } ?? "",
+                text: born.map { "Born \($0)" } ?? (person.hasDied ? person.life.years : ""),
                 date: nil,
                 thumbnailRemoteId: person.profilePhotoId
             ))

@@ -93,7 +93,7 @@ enum MeasurementConversion {
     }
 
     static func ageMonths(of record: GrowthData) -> Double? {
-        guard let birthday = record.person?.birthday, record.person?.isPregnancy != true else { return nil }
+        guard let birthday = record.person?.life.birthday(on: record.date) else { return nil }
         let months = GrowthPercentiles.ageInMonths(birthday: birthday, on: record.date)
         return months >= 0 ? months : nil
     }
@@ -143,7 +143,7 @@ enum MeasurementConversion {
 
     /// Whether a new weight for `person` should start out in pounds and ounces.
     static func entersPoundsAndOunces(for person: Person?, on date: Date) -> Bool {
-        guard let person, let birthday = person.birthday, !person.isPregnancy else { return false }
+        guard let birthday = person?.life.birthday(on: date) else { return false }
         let months = GrowthPercentiles.ageInMonths(birthday: birthday, on: date)
         return months >= 0 && months < poundsAndOuncesMaxAgeMonths
     }

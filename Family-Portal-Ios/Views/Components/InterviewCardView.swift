@@ -19,18 +19,18 @@ struct InterviewCardModel: Identifiable {
         let person = answers.answers.first?.person
         interviewId = answers.interviewId
         personName = showsPerson ? person?.name.firstName : nil
-        if let person, let birthday = person.fullBirthday, let first = answers.answers.first {
-            age = Interviews.ageYears(birthday: birthday, at: first.date)
+        if let first = answers.answers.first {
+            age = Interviews.ageYears(birthday: person?.life.birthday(on: first.date), at: first.date)
         }
         highlights = answers.answers.prefix(Self.highlightCount).map { (question: $0.context, answer: $0.descriptionText) }
         answerCount = answers.answers.count
     }
 
-    init(answers: InterviewAnswers<MilestoneDTO>, personName: String?, birthday: Date?, interview: InterviewDTO?) {
+    init(answers: InterviewAnswers<MilestoneDTO>, personName: String?, life: LifeDates?, interview: InterviewDTO?) {
         interviewId = answers.interviewId
         self.personName = personName
-        if let birthday, let date = interview?.date ?? answers.answers.first?.milestoneDate {
-            age = Interviews.ageYears(birthday: birthday, at: date)
+        if let date = interview?.date ?? answers.answers.first?.milestoneDate {
+            age = Interviews.ageYears(birthday: life?.birthday(on: date), at: date)
         }
         self.interview = interview
         highlights = answers.answers.prefix(Self.highlightCount).map { (question: $0.context, answer: $0.descriptionText) }

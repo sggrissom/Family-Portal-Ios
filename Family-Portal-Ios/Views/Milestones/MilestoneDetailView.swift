@@ -95,7 +95,7 @@ struct MilestoneDetailContent: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    let age = RecordAge.text(milestone.person?.anchorBirth, recordTime: milestone.recordTime, date: milestone.date)
+                    let age = RecordAge.text(milestone.person?.life, recordTime: milestone.recordTime, date: milestone.date)
                     Text(age.isEmpty ? milestone.dateText(.long) : "\(milestone.dateText(.long)) · \(Copy.milestoneDetail.atAge(age))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -107,7 +107,7 @@ struct MilestoneDetailContent: View {
                     } label: {
                         Text(Copy.interview.answerOf(Interviews.fallbackTitle(
                             personName: milestone.person?.name ?? "",
-                            birthday: milestone.person?.fullBirthday,
+                            birthday: milestone.person?.life.birthday(on: milestone.date),
                             date: milestone.date
                         )))
                         .font(.subheadline)
@@ -336,7 +336,7 @@ struct MilestoneMatchesSection: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(Copy.milestoneDetail.match(
                 name: match.person.name,
-                age: RecordAge.text(match.person.anchorBirth, recordTime: match.milestone.recordTime, date: match.milestone.milestoneDate)
+                age: RecordAge.text(match.person.life, recordTime: match.milestone.recordTime, date: match.milestone.milestoneDate)
             ))
                 .font(.subheadline.weight(.semibold))
             Text(match.milestone.displayText)

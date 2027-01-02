@@ -76,7 +76,7 @@ final class InterviewSession {
     }
 
     var title: String {
-        Interviews.title(interview, personName: person.name, birthday: person.fullBirthday)
+        Interviews.title(interview, personName: person.name, birthday: person.life.birthday(on: interview.date))
     }
 
     // MARK: - Moving

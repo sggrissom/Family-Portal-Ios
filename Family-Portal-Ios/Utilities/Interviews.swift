@@ -347,7 +347,7 @@ extension Interviews {
         grid(bundle).flatMap(\.rows).map { row in
             let points = zip(bundle.interviews, row.cells).compactMap { interview, cell -> InterviewTimeline.Point? in
                 cell.answer.map {
-                    InterviewTimeline.Point(interview: interview, answer: $0, age: ageYears(birthday: bundle.person.fullBirthday, at: interview.date))
+                    InterviewTimeline.Point(interview: interview, answer: $0, age: ageYears(birthday: bundle.person.life.birthday(on: interview.date), at: interview.date))
                 }
             }
             var streak = 0
