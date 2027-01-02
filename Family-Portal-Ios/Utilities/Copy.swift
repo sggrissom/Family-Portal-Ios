@@ -89,6 +89,46 @@ nonisolated enum Copy {
         }
     }
 
+    /// The family tree around one person.
+    enum tree {
+        static let title = "Family tree"
+        static let open = "See in tree"
+        static let lede = "Pick someone to see the family around them."
+        static let openProfile = "Open profile"
+        static let parents = "Parents"
+        static let siblings = "Siblings"
+        static let partners = "Partners and former partners"
+        static let children = "Children"
+        static let formerPartners = "Former partners"
+        static let addParent = "Add parent"
+        static let addPartner = "Add partner"
+        static let addSibling = "Add sibling"
+        static let addChild = "Add child"
+        static let alsoRelated = "Also related"
+        static let notConnected = "Not connected yet"
+        static let notConnectedHint = "Nobody in this tree is linked to them."
+        static let link = "Link"
+        static let linkExisting = "Link to someone already here"
+
+        static func parentsOf(_ name: String) -> String { "\(name)'s parents" }
+        static func alone(_ name: String) -> String { "Nobody is linked to \(name) yet." }
+        static func addTo(_ name: String) -> String { "Add to \(name)'s family" }
+        static func linkPerson(_ name: String, to center: String) -> String { "Link \(name) to \(center)" }
+
+        // iOS only.
+        static let currentPartners = "Partners"
+        static let formerPartner = "former partner"
+        static let recenterHint = "Shows the family around them."
+        static let linkOffline = "Connect to the internet to link people."
+        static let labelsOffline = "You're offline. How everyone is related shows once you're back online."
+        static let labelsFailed = "Couldn't load how everyone is related. Pull down to try again."
+
+        static func linkTitle(_ name: String) -> String { "Link \(name)" }
+        static func waiting(_ names: [String]) -> String {
+            "Not in the tree until synced: \(names.joined(separator: ", "))."
+        }
+    }
+
     /// Another household asking to share its people with this one. The web also makes and edits links, under Connected Families.
     enum familyLink {
         static let showOnHome = "Show people they share on your Home?"

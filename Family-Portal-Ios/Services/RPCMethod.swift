@@ -43,6 +43,7 @@ nonisolated enum RPCMethod: String, Sendable, CaseIterable {
     // MARK: - Relationships (backend/relation.go)
 
     case getPersonRelations = "GetPersonRelations"
+    case getRelationLabels = "GetRelationLabels"
     case addRelation = "AddRelation"
     case removeRelation = "RemoveRelation"
 
