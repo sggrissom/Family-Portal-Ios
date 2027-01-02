@@ -14,6 +14,7 @@ struct MilestoneDetailSheetView: View {
     var body: some View {
         NavigationStack {
             MilestoneDetailContent(milestone: milestone)
+                .appDestinations()
                 .navigationTitle(milestone.category.label)
                 .navigationBarTitleDisplayMode(.inline)
                 .addsFor(milestone.person?.id)

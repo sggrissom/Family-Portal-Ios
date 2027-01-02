@@ -20,6 +20,7 @@ struct MeasurementDetailSheetView: View {
                 MeasurementInsightsView(measurement: measurement)
                     .padding()
             }
+            .appDestinations()
             .navigationTitle("Measurement")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

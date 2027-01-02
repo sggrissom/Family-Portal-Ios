@@ -95,6 +95,7 @@ struct AddMeasurementView: View {
                     Button(Copy.photos.done) { clearFocus() }
                 }
             }
+            .appDestinations()
             .navigationDestination(item: $result) { result in
                 CheckupResultView(
                     result: result,

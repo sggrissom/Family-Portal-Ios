@@ -213,7 +213,7 @@ final class AppNavigator {
 }
 
 extension View {
-    /// Registers every `AppRoute` and `PhotoRoute` destination. Applied once at each tab root: SwiftUI uses the registration nearest the root, so a second one further up the stack would only ever be ignored.
+    /// Registers every `AppRoute` and `PhotoRoute` destination. Applied once to each stack, at every tab root and in the sheets a profile can be opened from: SwiftUI uses the registration nearest the root, so a second one further up the stack would only ever be ignored.
     func appDestinations() -> some View {
         navigationDestination(for: AppRoute.self) { route in
             AppRouteDestination(route: route)
