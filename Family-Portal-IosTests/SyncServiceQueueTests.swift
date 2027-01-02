@@ -393,20 +393,6 @@ struct SyncServiceQueueTests {
 
     // MARK: - Preconditions
 
-    @Test("Pushing a person with no birthday fails instead of inventing one")
-    func missingBirthdayIsRefused() async throws {
-        let harness = try TestSync.harness(connected: false)
-
-        let person = Person(name: "No birthday", gender: .other)
-        harness.context.insert(person)
-        try harness.context.save()
-
-        await #expect(throws: SyncError.self) {
-            try await harness.service.addPerson(person)
-        }
-        #expect(await harness.service.syncQueue.count() == 0)
-    }
-
     @Test("Deleting a record that never synced is purely local")
     func deletingUnsyncedRecordSkipsTheQueue() async throws {
         let harness = try TestSync.harness(connected: false)

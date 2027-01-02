@@ -13,12 +13,15 @@ struct RecordTimeTests {
         let end: String
         let label: String
         let exactDay: Bool
+        let rangeEstimated: Bool?
     }
 
     nonisolated struct Case: Decodable {
         let name: String
         let record: RecordTime
+        /// Shorthand for a full birth date.
         let birthday: String?
+        let birth: StatedDate?
         let expect: Expect
     }
 
@@ -34,10 +37,11 @@ struct RecordTimeTests {
     @Test("matches the shared fixtures", arguments: fixtures.map(\.name))
     func fixture(_ name: String) {
         let f = Self.fixtures.first { $0.name == name }!
-        let range = f.record.range(birthday: f.birthday)
+        let range = f.record.range(birth: f.birth ?? f.birthday.map { StatedDate(kind: .day, value: $0) })
         #expect(range.start == f.expect.start)
         #expect(range.end == f.expect.end)
         #expect(range.resolved == !f.expect.start.isEmpty)
+        #expect(range.rangeEstimated == (f.expect.rangeEstimated ?? false))
         #expect(f.record.label == f.expect.label)
         #expect(f.record.isExactDay == f.expect.exactDay)
     }
@@ -59,5 +63,6 @@ struct RecordTimeTests {
         let rt = try JSONDecoder().decode(RecordTime.self, from: Data(#"{"from":"2022-10-31"}"#.utf8))
         #expect(rt.isExactDay)
         #expect(rt.label == "Oct 31, 2022")
+        #expect(!rt.rangeEstimated)
     }
 }

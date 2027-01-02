@@ -38,7 +38,7 @@ struct SameAgeView: View {
                     FullBirthdayNote(people: Self.notCompared(
                         people,
                         everyone: browser.everyone || response.moreFamilyCount == 0,
-                        fromPersonId: browser.fromPersonId
+                        fromPersonId: browser.requestedFrom
                     ))
                 } else if let failure = browser.failure {
                     unavailable(failure)

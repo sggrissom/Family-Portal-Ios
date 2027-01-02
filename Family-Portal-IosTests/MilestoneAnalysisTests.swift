@@ -129,8 +129,8 @@ struct MilestoneAnalysisTests {
 
     @Test("A match reads as a first name at an age")
     func matchWording() {
-        #expect(Copy.milestoneDetail.match(name: "Clara Grissom", ageMonths: 14) == "Clara at 1 year 2 months")
-        #expect(Copy.milestoneDetail.match(name: "Clara", ageMonths: 0) == "Clara at birth")
-        #expect(Copy.milestoneDetail.match(name: "Clara", ageMonths: -1) == "Clara")
+        #expect(Copy.milestoneDetail.match(name: "Clara Grissom", age: "14 mo") == "Clara at 14 mo")
+        #expect(Copy.milestoneDetail.match(name: "Nana", age: "about 7") == "Nana at about 7")
+        #expect(Copy.milestoneDetail.match(name: "Clara", age: "") == "Clara")
     }
 }

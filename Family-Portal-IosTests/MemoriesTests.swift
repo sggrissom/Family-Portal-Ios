@@ -25,9 +25,9 @@ struct MemoriesTests {
         try APIClient.decode(MemoryDTO.self, from: Fixture.data(object))
     }
 
-    static let birthday = ISO8601DateFormatter().date(from: "2019-03-04T00:00:00Z")!
-    static let people: [Int: (name: String, birthday: Date?)] = [
-        1: ("Clara Whitfield", birthday),
+    static let birth = StatedDate(kind: .day, value: "2019-03-04")
+    static let people: [Int: (name: String, birth: StatedDate?)] = [
+        1: ("Clara Whitfield", birth),
         2: ("Rowan Whitfield", nil),
         3: ("Jake Whitfield", nil),
     ]
