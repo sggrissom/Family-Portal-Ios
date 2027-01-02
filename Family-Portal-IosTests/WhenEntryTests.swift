@@ -101,6 +101,6 @@ struct WhenEntryTests {
         #expect(entry.problem(birthday: born, now: now) == nil)
         entry.ageYears = 5
         #expect(entry.problem(birthday: born, now: now) == "That age hasn't happened yet")
-        #expect(entry.problem(birthday: nil, now: now) == nil)
+        #expect(entry.problem(birthday: nil, now: now) == "Add a full birthday to date this by age")
     }
 }

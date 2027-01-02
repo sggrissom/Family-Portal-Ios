@@ -51,20 +51,20 @@ final class MemoryVisit {
 /// How a memory reads — `memoryNames` and `memoryWhen` in frontend/lib/memories.ts.
 nonisolated enum Memories {
     /// First names joined as the web joins them: "Clara", "Clara & Rowan", "Clara, Rowan & Jake".
-    static func names(_ memory: MemoryDTO, people: [Int: (name: String, birthday: Date?)]) -> String {
+    static func names(_ memory: MemoryDTO, people: [Int: (name: String, birth: StatedDate?)]) -> String {
         let names = memory.personIds.compactMap { people[$0]?.name.firstName }
         guard names.count > 2 else { return names.joined(separator: " & ") }
         return names.dropLast().joined(separator: ", ") + " & " + names[names.count - 1]
     }
 
     /// An exact record's long date and, for one person, their age then. Anything approximate keeps the family's own wording rather than inventing a day.
-    static func when(_ memory: MemoryDTO, people: [Int: (name: String, birthday: Date?)]) -> String {
+    static func when(_ memory: MemoryDTO, people: [Int: (name: String, birth: StatedDate?)]) -> String {
         if let recordTime = memory.recordTime, !recordTime.isExactDay {
             return recordTime.label
         }
         let date = memory.date.displayDay().formatted(date: .long, time: .omitted)
-        guard memory.personIds.count == 1, let birthday = people[memory.personIds[0]]?.birthday else { return date }
-        let age = AgeSteps.photoAge(birthday: birthday, at: memory.date)
+        guard memory.personIds.count == 1, let birth = people[memory.personIds[0]]?.birth else { return date }
+        let age = RecordAge.text(birth, recordTime: memory.recordTime, date: memory.date, style: .long)
         return age.isEmpty ? date : "\(date) · \(age)"
     }
 

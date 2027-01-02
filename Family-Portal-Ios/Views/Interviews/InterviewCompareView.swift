@@ -79,7 +79,7 @@ struct InterviewCompareView: View {
                 }
                 ForEach(groups) { group in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(Copy.interview.compare.atAge(group.age))
+                        Text(group.age < 0 ? Copy.interview.compare.noAge : Copy.interview.compare.atAge(group.age))
                             .font(.headline)
                         ForEach(group.answers, id: \.milestoneId) { entry in
                             HStack(alignment: .firstTextBaseline) {

@@ -96,11 +96,11 @@ struct InterviewOverTimeTests {
         }
         let response = try Self.decode(CompareInterviewAnswersResponseDTO.self, [
             "question": Self.q(10, "Favorites", 1),
-            "rows": [row(1, "Clara", [(6, "pizza"), (7, "tacos")]), row(2, "Ben", [(6, "sushi")])],
+            "rows": [row(3, "Nana", [(-1, "soup")]), row(1, "Clara", [(6, "pizza"), (7, "tacos")]), row(2, "Ben", [(6, "sushi")])],
         ] as [String: Any])
         let groups = Interviews.byAge(response.rows)
-        #expect(groups.map(\.age) == [6, 7])
-        #expect(groups.map { $0.answers.map { "\($0.person.name): \($0.text)" } } == [["Clara: pizza", "Ben: sushi"], ["Clara: tacos"]])
+        #expect(groups.map(\.age) == [6, 7, -1])
+        #expect(groups.map { $0.answers.map { "\($0.person.name): \($0.text)" } } == [["Clara: pizza", "Ben: sushi"], ["Clara: tacos"], ["Nana: soup"]])
         #expect(!groups[0].allSame)
     }
 }

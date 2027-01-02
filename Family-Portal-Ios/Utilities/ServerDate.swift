@@ -62,6 +62,11 @@ nonisolated extension Date {
         Self.utcCalendar.date(from: recordDay) ?? self
     }
 
+    /// Midnight UTC of the day `recordDay` names.
+    init(recordDay: DateComponents) {
+        self = Self.utcCalendar.date(from: recordDay) ?? .distantPast
+    }
+
     var isUTCMidnight: Bool {
         timeIntervalSince1970.truncatingRemainder(dividingBy: 86_400) == 0
     }

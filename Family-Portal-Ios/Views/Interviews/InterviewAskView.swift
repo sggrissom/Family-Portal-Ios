@@ -196,7 +196,7 @@ private struct InterviewAskContent: View {
                     if expandsPrevious {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(previous, id: \.milestoneId) { earlier in
-                                (Text("\(Copy.interview.ask.atAge(earlier.ageYears)) ").bold() + Text(earlier.text))
+                                (Text(earlier.ageYears < 0 ? "" : "\(Copy.interview.ask.atAge(earlier.ageYears)) ").bold() + Text(earlier.text))
                             }
                         }
                     } else {

@@ -8,6 +8,7 @@ enum ProfileTabs {
         var quotes = 0
         var artwork = 0
         var interviews = 0
+        var measurements = 0
         var seasons = 0
     }
 
@@ -18,7 +19,7 @@ enum ProfileTabs {
             case .quotes: content.quotes > 0
             case .artwork: content.artwork > 0
             case .interviews: content.interviews > 0
-            case .growth: content.hasBirthday
+            case .growth: content.hasBirthday || content.measurements > 0
             case .activities: content.seasons > 0
             case .story, .photos: true
             }

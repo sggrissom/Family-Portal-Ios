@@ -95,12 +95,8 @@ struct MilestoneDetailContent: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(milestone.dateText(.long))
-                        if milestone.hasExactDate, let age = milestone.person?.age(on: milestone.date) {
-                            Text("Age \(age)")
-                        }
-                    }
+                    let age = RecordAge.text(milestone.person?.anchorBirth, recordTime: milestone.recordTime, date: milestone.date)
+                    Text(age.isEmpty ? milestone.dateText(.long) : "\(milestone.dateText(.long)) · \(Copy.milestoneDetail.atAge(age))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 }
@@ -111,7 +107,7 @@ struct MilestoneDetailContent: View {
                     } label: {
                         Text(Copy.interview.answerOf(Interviews.fallbackTitle(
                             personName: milestone.person?.name ?? "",
-                            birthday: milestone.person?.birthday,
+                            birthday: milestone.person?.fullBirthday,
                             date: milestone.date
                         )))
                         .font(.subheadline)
@@ -338,7 +334,10 @@ struct MilestoneMatchesSection: View {
 
     private func row(_ match: MilestoneMatchDTO) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(Copy.milestoneDetail.match(name: match.person.name, ageMonths: match.ageMonths))
+            Text(Copy.milestoneDetail.match(
+                name: match.person.name,
+                age: RecordAge.text(match.person.anchorBirth, recordTime: match.milestone.recordTime, date: match.milestone.milestoneDate)
+            ))
                 .font(.subheadline.weight(.semibold))
             Text(match.milestone.displayText)
                 .font(.subheadline)

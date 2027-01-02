@@ -281,6 +281,128 @@
       "name": "unknown date",
       "record": { "meaning": "occurrence", "basis": "unknown", "precision": "unknown" },
       "expect": { "start": "", "end": "", "label": "Date unknown", "exactDay": false }
+    },
+    {
+      "name": "age from a full birth date",
+      "record": {
+        "meaning": "occurrence",
+        "basis": "age",
+        "precision": "year",
+        "anchorPersonId": 1,
+        "ageYears": 7
+      },
+      "birth": { "kind": "day", "value": "1950-05-03" },
+      "expect": {
+        "start": "1957-05-03",
+        "end": "1958-05-03",
+        "label": "Sometime at age 7",
+        "exactDay": false
+      }
+    },
+    {
+      "name": "age from a month of birth",
+      "record": {
+        "meaning": "occurrence",
+        "basis": "age",
+        "precision": "year",
+        "anchorPersonId": 1,
+        "ageYears": 7
+      },
+      "birth": { "kind": "month", "value": "1950-05" },
+      "expect": {
+        "start": "1957-05-01",
+        "end": "1958-05-31",
+        "label": "Sometime at age 7",
+        "exactDay": false
+      }
+    },
+    {
+      "name": "age with months from a month of birth",
+      "record": {
+        "meaning": "period",
+        "basis": "age",
+        "precision": "month",
+        "anchorPersonId": 1,
+        "ageYears": 1,
+        "ageMonths": 3
+      },
+      "birth": { "kind": "month", "value": "2020-02" },
+      "expect": {
+        "start": "2021-05-01",
+        "end": "2021-06-29",
+        "label": "At age 1 year, 3 months",
+        "exactDay": false
+      }
+    },
+    {
+      "name": "age from a year of birth",
+      "record": {
+        "meaning": "occurrence",
+        "basis": "age",
+        "precision": "year",
+        "anchorPersonId": 1,
+        "ageYears": 7
+      },
+      "birth": { "kind": "year", "value": "1950" },
+      "expect": {
+        "start": "1957-01-01",
+        "end": "1958-12-31",
+        "label": "Sometime at age 7",
+        "exactDay": false
+      }
+    },
+    {
+      "name": "age range from a year of birth",
+      "record": {
+        "meaning": "occurrence",
+        "basis": "age",
+        "precision": "range",
+        "anchorPersonId": 1,
+        "ageYears": 7,
+        "ageToYears": 9
+      },
+      "birth": { "kind": "year", "value": "1950" },
+      "expect": {
+        "start": "1957-01-01",
+        "end": "1960-12-31",
+        "label": "Sometime at ages 7–9",
+        "exactDay": false
+      }
+    },
+    {
+      "name": "age from around a year of birth",
+      "record": {
+        "meaning": "occurrence",
+        "basis": "age",
+        "precision": "year",
+        "anchorPersonId": 1,
+        "ageYears": 7
+      },
+      "birth": { "kind": "around", "value": "1950" },
+      "expect": {
+        "start": "1957-01-01",
+        "end": "1958-12-31",
+        "label": "Sometime at age 7",
+        "exactDay": false,
+        "rangeEstimated": true
+      }
+    },
+    {
+      "name": "age from an unknown birth date",
+      "record": {
+        "meaning": "occurrence",
+        "basis": "age",
+        "precision": "year",
+        "anchorPersonId": 1,
+        "ageYears": 7
+      },
+      "birth": { "kind": "unknown", "value": "" },
+      "expect": {
+        "start": "",
+        "end": "",
+        "label": "Sometime at age 7",
+        "exactDay": false
+      }
     }
   ],
   "invalid": [
@@ -292,6 +414,31 @@
         "precision": "range",
         "from": "1972",
         "to": "1968"
+      }
+    },
+    {
+      "name": "best guess outside the range",
+      "record": {
+        "meaning": "occurrence",
+        "basis": "calendar",
+        "precision": "range",
+        "estimated": true,
+        "from": "2026-10",
+        "to": "2026-11",
+        "around": "2025-01"
+      }
+    },
+    {
+      "name": "best guess outside the age range",
+      "record": {
+        "meaning": "occurrence",
+        "basis": "age",
+        "precision": "range",
+        "estimated": true,
+        "anchorPersonId": 1,
+        "ageYears": 6,
+        "ageToYears": 9,
+        "around": "12"
       }
     },
     {

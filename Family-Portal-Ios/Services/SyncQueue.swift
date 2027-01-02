@@ -116,6 +116,8 @@ nonisolated struct CreatePersonPayload: Codable, Sendable {
     /// For a new partner: the anchor's children they are a parent of too, as local ids, dropped when unresolvable for the same reason as `additionalAnchorLocalIds`.
     @OrZero var childLocalIds: [String] = []
     @OrZero var extended: Bool = false
+    /// Replaces `birthdate`. Absent from operations queued by an earlier build.
+    var statedBirth: StatedDate? = nil
 }
 
 nonisolated struct UpdatePersonPayload: Codable, Sendable {
@@ -123,6 +125,10 @@ nonisolated struct UpdatePersonPayload: Codable, Sendable {
     let gender: Int
     let birthdate: String
     @OrZero var isPregnancy: Bool = false
+    /// Replaces `birthdate`. Absent when the server never said what it holds, so that it keeps an incomplete date this device hasn't seen.
+    var statedBirth: StatedDate? = nil
+    /// The server re-dates the photos and moments placed by this person's age, so they are pulled again.
+    @OrZero var birthChanged: Bool = false
 }
 
 nonisolated struct SetProfilePhotoPayload: Codable, Sendable {

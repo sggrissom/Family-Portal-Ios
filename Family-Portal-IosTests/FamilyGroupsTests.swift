@@ -215,6 +215,17 @@ struct FamilyGroupsTests {
             .first?.people.map(\.name) == ["Known", "Ada", "Zoe"])
     }
 
+    @Test("An incomplete birth date sorts by the earliest day it allows")
+    func incompleteBirthsSort() {
+        let day = Self.person("Day", id: 1, born: (1950, 6, 1))
+        let month = Self.person("Month", id: 2)
+        month.birth = StatedDate(kind: .month, value: "1950-05")
+        let year = Self.person("Year", id: 3)
+        year.birth = StatedDate(kind: .around, value: "1950")
+        let unknown = Self.person("Ada", id: 4)
+        #expect(Person.roster(in: [unknown, day, month, year]).map(\.name) == ["Year", "Month", "Day", "Ada"])
+    }
+
     @Test("A cycle in the parent edges still terminates")
     func parentCyclesTerminate() {
         // Nothing stops the server storing A→B and B→A; the layout must not spin on it.

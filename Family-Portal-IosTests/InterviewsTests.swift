@@ -45,7 +45,7 @@ struct InterviewsTests {
         #expect(Interviews.ageYears(birthday: birthday, at: Self.date("2025-05-09T00:00:00Z")) == 6)
         #expect(Interviews.ageYears(birthday: birthday, at: Self.date("2025-05-10T00:00:00Z")) == 7)
         #expect(Interviews.ageYears(birthday: birthday, at: Self.date("2017-01-01T00:00:00Z")) == 0)
-        #expect(Interviews.ageYears(birthday: nil, at: Self.date("2025-05-10T00:00:00Z")) == 0)
+        #expect(Interviews.ageYears(birthday: nil, at: Self.date("2025-05-10T00:00:00Z")) == nil)
     }
 
     @Test("A title is the interview's own, else the first name and age")
@@ -53,6 +53,7 @@ struct InterviewsTests {
         let birthday = Self.date("2018-05-10T00:00:00Z")
         #expect(Interviews.title(try interview(), personName: "Clara Whitfield", birthday: birthday) == "Clara's interview at 6")
         #expect(Interviews.title(try interview(title: "Birthday interview"), personName: "Clara Whitfield", birthday: birthday) == "Birthday interview")
+        #expect(Interviews.title(try interview(), personName: "Clara Whitfield", birthday: nil) == "Clara's interview")
     }
 
     @Test("A question is answered, skipped or pending")

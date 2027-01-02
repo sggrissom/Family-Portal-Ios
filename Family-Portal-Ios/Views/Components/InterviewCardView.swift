@@ -19,7 +19,7 @@ struct InterviewCardModel: Identifiable {
         let person = answers.answers.first?.person
         interviewId = answers.interviewId
         personName = showsPerson ? person?.name.firstName : nil
-        if let person, let birthday = person.birthday, let first = answers.answers.first {
+        if let person, let birthday = person.fullBirthday, let first = answers.answers.first {
             age = Interviews.ageYears(birthday: birthday, at: first.date)
         }
         highlights = answers.answers.prefix(Self.highlightCount).map { (question: $0.context, answer: $0.descriptionText) }

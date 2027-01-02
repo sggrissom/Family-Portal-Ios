@@ -72,11 +72,6 @@ nonisolated enum BookDay {
         return months
     }
 
-    /// "6 months, 8 days" — `photoAge` over two days.
-    static func photoAge(_ birthday: String, _ at: String) -> String {
-        AgeSteps.photoAge(birthday: date(birthday), at: date(at))
-    }
-
     static func monthIndex(_ day: String) -> Int {
         let p = parts(day)
         return p.year * 12 + p.month - 1
@@ -327,14 +322,11 @@ struct BookAssembler {
 
     func photoDetail(_ image: BookImageDTO) -> String {
         let day = BookDay.dayOf(image.photoDate)
-        if !isMulti, let rt = image.recordTime, !rt.isExactDay { return "" }
         if isMulti {
             let names = (sources.photoPeople[image.id] ?? []).compactMap { person[$0]?.name }.filter { !$0.isEmpty }
             return names.count > 1 ? Self.joinNames(names) : ""
         }
-        guard let subject = people.first else { return "" }
-        let born = BookDay.dayOf(subject.birthday)
-        return BookDay.isRealDay(born) && day >= born ? BookDay.photoAge(born, day) : ""
+        return RecordAge.text(people.first?.anchorBirth, recordTime: image.recordTime, date: BookDay.date(day), style: .long)
     }
 
     private func toPhoto(_ image: BookImageDTO, caption: String = "") -> BookPhoto {
@@ -351,14 +343,13 @@ struct BookAssembler {
 
     private func toMoment(_ m: BookMilestoneDTO) -> BookMoment {
         let day = BookDay.dayOf(m.milestoneDate)
-        let born = person[m.personId].map { BookDay.dayOf($0.birthday) } ?? ""
         let exact = m.recordTime?.isExactDay ?? true
         return BookMoment(
             id: m.id,
             text: m.description.trimmingCharacters(in: .whitespacesAndNewlines),
             context: m.context.trimmingCharacters(in: .whitespacesAndNewlines),
             day: day,
-            detail: exact && BookDay.isRealDay(born) && day >= born ? BookDay.photoAge(born, day) : "",
+            detail: RecordAge.text(person[m.personId]?.anchorBirth, recordTime: m.recordTime, date: BookDay.date(day), style: .long),
             first: m.category == "first",
             dateLabel: exact ? nil : m.recordTime?.label
         )

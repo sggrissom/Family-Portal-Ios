@@ -383,7 +383,7 @@ enum GrowthPercentiles {
         return Double(wholeMonths) + Double(day - birthDay) / 30.4375
     }
 
-    static func formatAge(months: Double) -> String {
+    nonisolated static func formatAge(months: Double) -> String {
         if months < 0 { return "—" }
         if months < 24 {
             let value = Int(months.rounded())

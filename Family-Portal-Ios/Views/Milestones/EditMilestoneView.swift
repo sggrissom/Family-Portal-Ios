@@ -37,8 +37,8 @@ struct EditMilestoneView: View {
         initialRecordWhen = entry
     }
 
-    private var birthday: Date? {
-        milestone.person?.isPregnancy == true ? nil : milestone.person?.birthday
+    private var birth: StatedDate? {
+        milestone.person?.anchorBirth
     }
 
     /// An interview answer, edited without its category or date.
@@ -107,7 +107,7 @@ struct EditMilestoneView: View {
                     MilestoneTextSections(category: category, descriptionText: $descriptionText, context: $context, isFocused: $isTextFocused)
 
                     Section {
-                        RecordWhenControl(entry: $recordWhen, isMoment: true, birthday: birthday)
+                        RecordWhenControl(entry: $recordWhen, isMoment: true, birth: birth)
                     }
                 }
 
@@ -179,11 +179,11 @@ struct EditMilestoneView: View {
             } else {
                 var entry = recordWhen
                 entry.anchorPersonId = milestone.person?.serverId ?? 0
-                if let problem = entry.problem(isMoment: true, birthday: birthday) {
+                if let problem = entry.problem(isMoment: true, birth: birth) {
                     errorPresenter.report(message: problem, title: "Couldn't Save Moment")
                     return
                 }
-                recordTime = entry.recordTime(isMoment: true, birthday: birthday)
+                recordTime = entry.recordTime(isMoment: true, birth: birth)
             }
         }
         milestone.category = category

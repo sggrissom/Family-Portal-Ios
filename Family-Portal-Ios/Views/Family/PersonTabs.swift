@@ -72,14 +72,16 @@ struct PersonStoryTab: View {
                 } else {
                     ForEach(chapters(days)) { chapter in
                         VStack(alignment: .leading, spacing: 12) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(Story.chapterTitle(chapter.age))
-                                    .font(.title3.weight(.bold))
-                                Spacer()
-                                if !chapter.grew.isEmpty {
-                                    Text(chapter.grew)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
+                            if person.birthday != nil {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(Story.chapterTitle(chapter.age))
+                                        .font(.title3.weight(.bold))
+                                    Spacer()
+                                    if !chapter.grew.isEmpty {
+                                        Text(chapter.grew)
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                             if let age = chapter.age, hasOthersToCompare, let remoteId = person.serverId {
@@ -136,7 +138,7 @@ struct PersonHighlights: View {
         if hasGrowingUp || quote != nil || answer != nil || !artwork.isEmpty {
             VStack(spacing: 10) {
                 if hasGrowingUp {
-                    GrowingUpPreview(portraits: growingUp, onShowAll: onShowGrowingUp)
+                    GrowingUpPreview(portraits: growingUp, birth: person.anchorBirth, onShowAll: onShowGrowingUp)
                 }
                 if let quote {
                     card(title: Copy.person.theySaid(person.name.firstName), link: Copy.person.allQuotes(quotes.count), tab: .quotes) {
@@ -287,6 +289,7 @@ struct SameAgeHighlight: View {
 /// A handful of Growing up faces spread across the whole timeline — first and last included — linking to the full collection on the Photos tab. The web's `GrowingUpPreview`.
 struct GrowingUpPreview: View {
     let portraits: [PortraitPhotoDTO]
+    let birth: StatedDate?
     let onShowAll: () -> Void
 
     /// At most five, evenly spaced from the first portrait to the last, as the web picks them.
@@ -309,7 +312,7 @@ struct GrowingUpPreview: View {
                         VStack(spacing: 4) {
                             FaceCropView(photoId: portrait.photoId, box: portrait.box, size: 48)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                            Text(GetPersonPhotoInsightsResponseDTO.label(for: portrait))
+                            Text(portrait.label(birth: birth))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -475,8 +478,8 @@ struct PersonQuotesTab: View {
                 Text(quote.context)
                     .foregroundStyle(.secondary)
             }
-            Text([quote.hasExactDate ? person.age(on: quote.date) : nil, quote.dateText(.abbreviated)]
-                .compactMap { $0 }
+            Text([RecordAge.text(person.anchorBirth, recordTime: quote.recordTime, date: quote.date), quote.dateText(.abbreviated)]
+                .filter { !$0.isEmpty }
                 .joined(separator: " · "))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -547,7 +550,8 @@ struct PersonArtworkTab: View {
             Text(piece.descriptionText)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(3)
-            Text((piece.hasExactDate ? person.age(on: piece.date) : nil) ?? piece.dateText(.abbreviated))
+            let age = RecordAge.text(person.anchorBirth, recordTime: piece.recordTime, date: piece.date)
+            Text(age.isEmpty ? piece.dateText(.abbreviated) : age)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -709,7 +713,7 @@ extension PersonPhotosTab {
 
     @ViewBuilder
     private func growingUpItem(_ portrait: PortraitPhotoDTO) -> some View {
-        let label = GetPersonPhotoInsightsResponseDTO.label(for: portrait)
+        let label = portrait.label(birth: person.anchorBirth)
         let content = VStack(spacing: 4) {
             FaceCropView(photoId: portrait.photoId, box: portrait.box, size: 76)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -786,6 +790,8 @@ struct PersonGrowthTab: View {
     @State private var zoom: AgeRange?
     @State private var openMeasurement: GrowthData?
 
+    private var isDated: Bool { person.fullBirthday != nil }
+
     /// Children under eighteen, other than this person — the web's `CHILD_MONTHS`.
     private var siblings: [Person] {
         people.filter { other in
@@ -800,10 +806,12 @@ struct PersonGrowthTab: View {
                 latest
 
                 HStack {
-                    Picker(Copy.person.metric, selection: $type) {
-                        ForEach(MeasurementType.allCases, id: \.self) { Text($0.label).tag($0) }
+                    if isDated {
+                        Picker(Copy.person.metric, selection: $type) {
+                            ForEach(MeasurementType.allCases, id: \.self) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
                     if authService.access.canContribute(to: person) {
                         Button(Copy.person.measure) {
                             addFlow.open(.measurement(personId: person.id))
@@ -812,12 +820,16 @@ struct PersonGrowthTab: View {
                     }
                 }
 
-                if !siblings.isEmpty {
+                if isDated && !siblings.isEmpty {
                     Toggle(Copy.person.showSiblings, isOn: $showSiblings)
                         .font(.subheadline)
                 }
 
-                chart
+                if isDated {
+                    chart
+                } else {
+                    FullBirthdayNote(people: [person])
+                }
 
                 list
             }
@@ -893,7 +905,7 @@ struct PersonGrowthTab: View {
 
     private var list: some View {
         let records = person.growthData
-            .filter { $0.measurementType == type }
+            .filter { !isDated || $0.measurementType == type }
             .sorted { $0.date > $1.date }
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(records) { record in

@@ -1,7 +1,7 @@
 import Foundation
 
 /// The family strip's short ages — a port of frontend/lib/familyStrip.ts.
-enum FamilyStrip {
+nonisolated enum FamilyStrip {
 
     /// "3d", "3w", "8m", "3y 4m", "41y"; blank for a date that has not come yet.
     static func compactAge(birthday: Date, today: Date) -> String {

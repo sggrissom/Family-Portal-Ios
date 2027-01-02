@@ -40,9 +40,10 @@ struct WhenEntry: Equatable, Sendable {
         }
     }
 
-    /// `problem`, plus an age that lands after today — `whenProblem` with a birthday. The server refuses that too.
+    /// `problem`, plus an age with no full birthday to count from, or one that lands after today. The server refuses both.
     func problem(birthday: Date?, now: Date = Date()) -> String? {
         if let problem = self.problem { return problem }
+        if mode == .age, birthday == nil { return Copy.when.needsFullBirthday }
         guard mode == .age, let resolved = resolvedDate(birthday: birthday, now: now),
               resolved > now.localRecordDay() else { return nil }
         return Copy.when.ageInFuture

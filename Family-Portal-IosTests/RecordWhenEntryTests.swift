@@ -9,6 +9,7 @@ struct RecordWhenEntryTests {
 
     static let now = ISO8601DateFormatter().date(from: "2026-11-02T18:00:00Z")!
     static let born = ISO8601DateFormatter().date(from: "2020-06-15T00:00:00Z")!
+    static let birth = StatedDate(kind: .day, value: "2020-06-15")
 
     static func entry(_ change: (inout RecordWhenEntry) -> Void) -> RecordWhenEntry {
         var entry = RecordWhenEntry()
@@ -66,7 +67,7 @@ struct RecordWhenEntryTests {
 
     @Test("Resolves against the birthday for sorting on the device")
     func resolves() {
-        let rt = Self.entry { $0.mode = .age; $0.ageYears = 4; $0.meaning = "period" }.recordTime(isMoment: true, birthday: Self.born)
+        let rt = Self.entry { $0.mode = .age; $0.ageYears = 4; $0.meaning = "period" }.recordTime(isMoment: true, birth: Self.birth)
         #expect(rt.start == "2024-06-15")
         #expect(rt.end == "2025-06-15")
         #expect(RecordWhenEntry.sortDate(rt).recordDayKey == "2024-06-15")
@@ -75,12 +76,26 @@ struct RecordWhenEntryTests {
         #expect(RecordWhenEntry.sortDate(unknown).recordDayKey == "0001-01-01")
     }
 
+    @Test("Dates by age from a month or year of birth")
+    func incompleteBirth() {
+        let entry = Self.entry { $0.mode = .age; $0.ageYears = 7; $0.meaning = "occurrence" }
+        let year = entry.recordTime(isMoment: true, birth: StatedDate(kind: .year, value: "1950"))
+        #expect([year.start, year.end] == ["1957-01-01", "1958-12-31"])
+        #expect(!year.rangeEstimated)
+        let around = entry.recordTime(isMoment: true, birth: StatedDate(kind: .around, value: "1950"))
+        #expect(around.rangeEstimated)
+        #expect(!around.estimated)
+        let unknown = entry.recordTime(isMoment: true, birth: nil)
+        #expect(!unknown.resolved)
+        #expect(entry.problem(isMoment: true, birth: nil, now: Self.now) == nil)
+    }
+
     @Test("Checks what the web checks")
     func problems() {
         func problem(_ change: (inout RecordWhenEntry) -> Void) -> String? {
             var entry = Self.entry { $0.meaning = "occurrence" }
             change(&entry)
-            return entry.problem(isMoment: true, birthday: Self.born, now: Self.now)
+            return entry.problem(isMoment: true, birth: Self.birth, now: Self.now)
         }
         #expect(problem { $0.mode = .range; $0.rangeFrom = "1972"; $0.rangeTo = "1968" } == "The range ends before it starts")
         #expect(problem { $0.mode = .range; $0.rangeFrom = "1968" } == "Enter both ends, like 1968 and 1972")
@@ -94,10 +109,18 @@ struct RecordWhenEntryTests {
     @Test("Shows the age window from the birthday")
     func preview() {
         let preview = Self.entry { $0.mode = .age; $0.ageYears = 4; $0.meaning = "period" }
-            .preview(isMoment: true, birthday: Self.born, now: Self.now)
+            .preview(isMoment: true, birth: Self.birth, now: Self.now)
         #expect(preview?.label == "At age 4")
         #expect(preview?.bounds.hasPrefix("Based on birthday: ") == true)
-        #expect(Self.entry { $0.mode = .today }.preview(isMoment: true, birthday: nil, now: Self.now) == nil)
+        func bounds(_ kind: StatedDate.Kind, _ value: String) -> String {
+            Self.entry { $0.mode = .age; $0.ageYears = 7; $0.meaning = "period" }
+                .preview(isMoment: true, birth: StatedDate(kind: kind, value: value), now: Self.now)?.bounds ?? ""
+        }
+        #expect(bounds(.month, "1950-05").hasPrefix("Based on birth in May 1950: "))
+        #expect(bounds(.year, "1950").hasPrefix("Based on birth in 1950: "))
+        #expect(bounds(.around, "1950").hasPrefix("An estimate, based on birth around 1950: "))
+        #expect(bounds(.unknown, "") == "")
+        #expect(Self.entry { $0.mode = .today }.preview(isMoment: true, birth: nil, now: Self.now) == nil)
     }
 
     // MARK: - Mode transitions (frontend/lib/recordWhen.test.ts, "date mode transitions")
@@ -109,7 +132,7 @@ struct RecordWhenEntryTests {
         #expect(rt.meaning == "occurrence")
         #expect(rt.estimated == false)
         #expect(rt.around == "")
-        #expect(entry.problem(isMoment: true, birthday: nil, now: Self.now) == nil)
+        #expect(entry.problem(isMoment: true, birth: nil, now: Self.now) == nil)
     }
 
     @Test("Switching an estimated age period to a shortcut clears what the shortcut hides", arguments: [RecordWhenMode.today, .yesterday, .unknown])
@@ -134,7 +157,7 @@ struct RecordWhenEntryTests {
         entry.rangeFrom = "1968"
         entry.rangeTo = "1972"
         #expect(entry.around == "")
-        #expect(entry.problem(isMoment: true, birthday: nil, now: Self.now) == nil)
+        #expect(entry.problem(isMoment: true, birth: nil, now: Self.now) == nil)
         #expect(entry.recordTime(now: Self.now, isMoment: true).label == "Around 1968–1972")
         entry.around = "1970"
         #expect(entry.recordTime(now: Self.now, isMoment: true).around == "1970")

@@ -228,6 +228,12 @@ private struct PhotoDetailContent: View {
                                 PersonAvatarView(person: person, size: 20)
                                 Text(person.name)
                                     .font(.subheadline)
+                                let age = RecordAge.text(person.anchorBirth, recordTime: photo.recordTime, date: photo.photoDate)
+                                if !age.isEmpty {
+                                    Text(age)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
