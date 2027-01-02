@@ -80,7 +80,7 @@ struct SameAgePortraits: View {
 
     private func tile(_ row: SameAgeRowDTO, name: String) -> some View {
         let portrait = row.portraits[pick(row)]
-        let age = AgeSteps.photoAge(birthday: row.person.birthday, at: portrait.date)
+        let age = SameAgeText.portraitAge(row, portrait)
         return Button {
             open = OpenPortrait(id: row.person.id)
         } label: {
@@ -119,7 +119,7 @@ private struct SameAgePortraitViewer: View {
     var body: some View {
         let portrait = row.portraits[pick]
         let count = row.portraits.count
-        let age = AgeSteps.photoAge(birthday: row.person.birthday, at: portrait.date)
+        let age = SameAgeText.portraitAge(row, portrait)
 
         NavigationStack {
             VStack(spacing: 16) {

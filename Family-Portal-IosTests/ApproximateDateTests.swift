@@ -104,6 +104,8 @@ struct ApproximateDateTests {
         #expect(!found("painting june"))
         #expect(SearchLocal.ageSpan(Self.ageFour(), personId: 5, birthday: nil) == 48..<60)
         #expect(SearchLocal.ageSpan(Self.ageFour(), personId: 6, birthday: nil) == nil)
+        let death = StatedDate(kind: .year, value: "1900")
+        #expect(SearchLocal.ageSpan(Self.ageFour(), personId: 5, birthday: nil, death: death) == 48..<60)
     }
 
     @Test("A widget says how the family dated a memory instead of inventing a day")

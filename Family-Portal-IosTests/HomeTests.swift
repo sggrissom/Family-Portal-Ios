@@ -110,6 +110,17 @@ struct HomeTests {
         #expect(dismissals.visible(all).map(\.key) == ["b", "c"])
     }
 
+    @Test("A saved dashboard's nudges about someone who has died are dropped, except an interview under way")
+    func nudgesAfterDeath() throws {
+        let all = try ["birthday", "measure", "interview", "interview-continue", "faces"].map { kind in
+            try APIClient.decode(DashboardNudgeDTO.self, from: Fixture.data([
+                "kind": kind, "key": kind, "text": kind, "personId": 1, "count": 0,
+            ]))
+        }
+        #expect(HomeNudges.forLiving(all, died: [1]).map(\.kind) == ["interview-continue", "faces"])
+        #expect(HomeNudges.forLiving(all, died: [2]).count == 5)
+    }
+
     @Test("Dismissals are capped at the newest hundred")
     func dismissalCap() {
         let dismissals = NudgeDismissals(defaults: Self.scratch())

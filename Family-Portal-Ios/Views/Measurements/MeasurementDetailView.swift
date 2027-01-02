@@ -210,7 +210,7 @@ struct MeasurementInsightsView: View {
 
     @ViewBuilder
     private var familySection: some View {
-        if let person, !person.isPregnancy {
+        if let person, !person.isPregnancy, !person.hasDied || reading.ageMonths != nil {
             ContextSection("Compared to Family", kind: .family) {
                 VStack(alignment: .leading, spacing: 12) {
                     if person.lacksFullBirthday {

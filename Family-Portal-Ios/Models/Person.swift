@@ -12,6 +12,11 @@ final class Person {
     /// The birth date as the family knows it, read through `birth`. `nil` until a server that states it has sent it, or someone enters it here.
     var statedBirthKind: String? = nil
     var statedBirthValue: String? = nil
+    /// Whether they have died. `nil` until a server that records it has said so, or someone enters it here.
+    var died: Bool? = nil
+    /// The date of death as the family knows it, read through `death`. `nil` for the living, and for a date this build couldn't read.
+    var statedDeathKind: String? = nil
+    var statedDeathValue: String? = nil
     /// True while `birthday` is a due date rather than a birth date, which is what makes the age read in weeks.
     var isPregnancy: Bool = false
     var profilePhotoId: Int? = nil
@@ -88,24 +93,46 @@ final class Person {
         }
     }
 
-    /// What an age counts from: nothing for an expected baby or an unknown birth date.
-    var anchorBirth: StatedDate? {
-        isPregnancy || birth.kind == .unknown ? nil : birth
+    /// The date of death as exactly as the family knows it, `unknown` when nobody has said; `nil` for the living.
+    var death: StatedDate? {
+        get {
+            guard died == true else { return nil }
+            guard let kind = statedDeathKind.flatMap(StatedDate.Kind.init(rawValue:)) else { return .unknown }
+            let stated = StatedDate(kind: kind, value: statedDeathValue ?? "")
+            return stated.isValid ? stated : .unknown
+        }
+        set {
+            died = newValue != nil
+            statedDeathKind = newValue?.kind.rawValue
+            statedDeathValue = newValue?.value
+        }
     }
 
-    /// The exact birthday that charts, comparisons and reminders count from.
-    var fullBirthday: Date? {
-        isPregnancy ? nil : birth.fullDate
+    var hasDied: Bool { died == true }
+
+    var life: LifeDates {
+        LifeDates(birth: birth, isPregnancy: isPregnancy, death: death)
     }
 
+    var anchorBirth: StatedDate? { life.anchorBirth }
+
+    var fullBirthday: Date? { life.fullBirthday }
+
+    /// Whether features that count from an exact day leave them out for want of a full birthday. Nobody is asked to add one for someone who has died.
     var lacksFullBirthday: Bool {
-        !isPregnancy && fullBirthday == nil
+        !hasDied && !isPregnancy && fullBirthday == nil
     }
 
     /// Whether the server understands a birth date that isn't a full one. It says so by sending `statedBirth`; a roster with nobody synced yet can't tell.
     static func acceptsIncompleteBirths(_ people: [Person]) -> Bool {
         let synced = people.filter { $0.remoteId != nil }
         return synced.isEmpty || synced.contains { $0.statedBirthKind != nil }
+    }
+
+    /// Whether the server records deaths and former partners, which it learned together. It says so by sending `died`.
+    static func recordsDeaths(_ people: [Person]) -> Bool {
+        let synced = people.filter { $0.remoteId != nil }
+        return synced.isEmpty || synced.contains { $0.died != nil }
     }
 }
 

@@ -85,7 +85,7 @@ struct MeasurementReading {
     }
 
     var previousPercentileLabel: String? {
-        guard let previous = change?.previous, let birthday = person?.birthday else { return nil }
+        guard let previous = change?.previous, let birthday = person?.life.birthday(on: previous.date) else { return nil }
         let months = GrowthPercentiles.ageInMonths(birthday: birthday, on: previous.date)
         guard months >= 0 else { return nil }
         return percentileReading(value: previous.value, unit: previous.unit, ageMonths: months)?.label
@@ -114,7 +114,7 @@ struct MeasurementReading {
     }
 
     func family(people: [Person], relations: [PersonRelation]) -> Family? {
-        guard let person, !person.isPregnancy, let birthday = person.birthday, ageMonths != nil else { return nil }
+        guard let person, let birthday = person.fullBirthday, ageMonths != nil else { return nil }
         let byId = Dictionary(people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let entries = GrowthComparison.compare(
             target: GrowthComparison.Sample(measurement),

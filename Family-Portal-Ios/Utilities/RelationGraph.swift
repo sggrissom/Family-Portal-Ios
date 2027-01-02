@@ -20,6 +20,10 @@ nonisolated enum RelationGraph {
         peers(edges, personId, .partner)
     }
 
+    static func formerPartners(_ edges: [RelationEdge], of personId: Int) -> [Int] {
+        peers(edges, personId, .formerPartner)
+    }
+
     static func parents(_ edges: [RelationEdge], of personId: Int) -> [Int] {
         edges.filter { $0.kind == .parent && $0.toId == personId }.map(\.fromId)
     }
@@ -28,9 +32,15 @@ nonisolated enum RelationGraph {
         edges.filter { $0.kind == .parent && $0.fromId == personId }.map(\.toId)
     }
 
-    /// The anchor's children, offered to a new partner as theirs too, so a spouse added after the kids isn't left a step-parent — `syncPartnerChildren`. Offered, all ticked, never assumed.
+    /// The anchor's children, offered to a new partner as theirs too, so a spouse added after the kids isn't left a step-parent — `syncPartnerChildren`. Offered, never assumed.
     static func partnerChildren(_ edges: [RelationEdge], stated: StatedRelation?, anchorId: Int) -> [Int] {
-        stated == .partner ? children(edges, of: anchorId) : []
+        stated?.isPartnership == true ? children(edges, of: anchorId) : []
+    }
+
+    /// Which of `partnerChildren` start ticked: all of them for a partner, and for a former partner those without two known parents.
+    static func tickedPartnerChildren(_ edges: [RelationEdge], stated: StatedRelation?, anchorId: Int) -> [Int] {
+        let offered = partnerChildren(edges, stated: stated, anchorId: anchorId)
+        return stated == .formerPartner ? offered.filter { parents(edges, of: $0).count < 2 } : offered
     }
 
     /// Mirrors the backend: siblings stated outright plus those sharing a parent.
@@ -65,6 +75,8 @@ nonisolated enum RelationGraph {
             return siblings(edges, of: anchorId).contains(personId)
         case .partner:
             return partners(edges, of: anchorId).contains(personId)
+        case .formerPartner:
+            return formerPartners(edges, of: anchorId).contains(personId)
         case .none:
             return false
         }
@@ -92,22 +104,23 @@ extension RelationGraph {
         guard anchorId != 0 else { return [] }
 
         let candidates: [Int]
-        var defaultChecked = false
+        var preselected: Int?
 
         switch stated {
         case .child:
-            candidates = partners(edges, of: anchorId)
+            let current = partners(edges, of: anchorId)
+            candidates = current + formerPartners(edges, of: anchorId)
             // A single partner is the child's other parent often enough to preselect; more than one is ambiguous, so make the choice explicit.
-            defaultChecked = candidates.count == 1
+            preselected = current.count == 1 ? current.first : nil
         case .parent, .sibling:
             candidates = siblings(edges, of: anchorId)
-        case .partner, .none:
+        case .partner, .formerPartner, .none:
             return []
         }
 
         return candidates
             .filter { $0 != personId && $0 != anchorId }
             .filter { !hasStatedRelation(edges, stated: stated, personId: personId, anchorId: $0) }
-            .map { CoAnchorSuggestion(anchorId: $0, defaultChecked: defaultChecked) }
+            .map { CoAnchorSuggestion(anchorId: $0, defaultChecked: $0 == preselected) }
     }
 }

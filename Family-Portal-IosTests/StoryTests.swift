@@ -23,16 +23,30 @@ struct StoryTests {
 
     @Test("Days group by age, newest first")
     func groupsByAge() {
-        let chapters = Story.chapters(days(), birthday: person.birthday!)
+        let chapters = Story.chapters(days(), life: person.life)
         #expect(chapters.map(\.age) == [3, 2, nil])
-        #expect(chapters.map { Story.chapterTitle($0.age) } == ["Age 3", "Age 2", "Before birth"])
+        #expect(chapters.map(\.title) == ["Age 3", "Age 2", "Before birth"])
     }
 
     @Test("A chapter says how much they grew")
     func grew() {
-        let chapters = Story.chapters(days(), birthday: person.birthday!)
+        let chapters = Story.chapters(days(), life: person.life)
         #expect(chapters[0].grew == "Grew 3 in and 4 lb")
         #expect(chapters[1].grew == "")
+    }
+
+    @Test("Nobody grows older after a death")
+    func afterDeath() {
+        var life = person.life
+        life.death = StatedDate(kind: .month, value: "2026-05")
+        let chapters = Story.chapters(days(), life: life)
+        #expect(chapters.map(\.title) == ["Later", "Age 3", "Age 2", "Before birth"])
+        #expect(chapters[0].age == nil)
+    }
+
+    @Test("Without a full birthday there is one untitled chapter")
+    func undated() {
+        #expect(Story.chapters(days(), life: LifeDates()).map(\.title) == [""])
     }
 
     @Test("The first year is named")

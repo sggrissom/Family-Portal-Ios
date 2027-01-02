@@ -24,8 +24,8 @@ struct PersonStoryTab: View {
     private var isOldestChild: Bool {
         guard let birthday = person.birthday else { return true }
         return !people.contains { other in
-            guard other.id != person.id, !other.isPregnancy, let otherBirthday = other.birthday else { return false }
-            return otherBirthday < birthday && AgeSteps.monthsOld(birthday: otherBirthday, at: Date().localRecordDay()) < 18 * 12
+            guard other.id != person.id, let otherBirthday = other.birthday else { return false }
+            return otherBirthday < birthday && other.life.isChild()
         }
     }
 
@@ -70,11 +70,11 @@ struct PersonStoryTab: View {
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    ForEach(chapters(days)) { chapter in
+                    ForEach(Story.chapters(days, life: person.life)) { chapter in
                         VStack(alignment: .leading, spacing: 12) {
-                            if person.birthday != nil {
+                            if !chapter.title.isEmpty {
                                 HStack(alignment: .firstTextBaseline) {
-                                    Text(Story.chapterTitle(chapter.age))
+                                    Text(chapter.title)
                                         .font(.title3.weight(.bold))
                                     Spacer()
                                     if !chapter.grew.isEmpty {
@@ -104,13 +104,6 @@ struct PersonStoryTab: View {
         guard let birthday = person.birthday, !person.isPregnancy else { return nil }
         return .init(from: birthday.recordDayKey, to: today, maxAge: DaySummaries.childhoodBirthdays, fromFirstRecord: true)
     }
-
-    private func chapters(_ days: [DaySummary]) -> [StoryChapter] {
-        guard let birthday = person.birthday else {
-            return [StoryChapter(age: nil, days: days, grew: "")]
-        }
-        return Story.chapters(days, birthday: birthday)
-    }
 }
 
 /// The top of a person's Story: Growing up, one of their quotes, an answer from their latest interview and a few pieces of artwork, each leading to its tab. The quote and answer rotate with the visit — the web's `ProfileHighlights`.
@@ -138,7 +131,7 @@ struct PersonHighlights: View {
         if hasGrowingUp || quote != nil || answer != nil || !artwork.isEmpty {
             VStack(spacing: 10) {
                 if hasGrowingUp {
-                    GrowingUpPreview(portraits: growingUp, birth: person.anchorBirth, onShowAll: onShowGrowingUp)
+                    GrowingUpPreview(portraits: growingUp, life: person.life, onShowAll: onShowGrowingUp)
                 }
                 if let quote {
                     card(title: Copy.person.theySaid(person.name.firstName), link: Copy.person.allQuotes(quotes.count), tab: .quotes) {
@@ -232,7 +225,7 @@ struct SameAgeHighlight: View {
         }
         .task(id: person.serverId) {
             guard !person.isPregnancy, let remoteId = person.serverId, let birthday = person.birthday else { return }
-            let months = AgeSteps.monthsOld(birthday: birthday, at: Date())
+            let months = AgeSteps.monthsOld(birthday: birthday, at: person.life.lastAgedDay())
             guard months >= 0 else { return }
             await loader.load(ageMonths: months, fromPersonId: remoteId, isConnected: network.isConnected)
         }
@@ -289,7 +282,7 @@ struct SameAgeHighlight: View {
 /// A handful of Growing up faces spread across the whole timeline — first and last included — linking to the full collection on the Photos tab. The web's `GrowingUpPreview`.
 struct GrowingUpPreview: View {
     let portraits: [PortraitPhotoDTO]
-    let birth: StatedDate?
+    let life: LifeDates
     let onShowAll: () -> Void
 
     /// At most five, evenly spaced from the first portrait to the last, as the web picks them.
@@ -312,7 +305,7 @@ struct GrowingUpPreview: View {
                         VStack(spacing: 4) {
                             FaceCropView(photoId: portrait.photoId, box: portrait.box, size: 48)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                            Text(portrait.label(birth: birth))
+                            Text(portrait.label(life: life))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -380,7 +373,9 @@ struct PersonOverview: View {
                 }
 
                 if let lastMeasured {
-                    Text(Copy.person.measured(Checkup.timeAgo(lastMeasured, now: Date())))
+                    Text(Copy.person.measured(person.hasDied
+                        ? lastMeasured.displayDay().formatted(date: .abbreviated, time: .omitted)
+                        : Checkup.timeAgo(lastMeasured, now: Date())))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -478,7 +473,7 @@ struct PersonQuotesTab: View {
                 Text(quote.context)
                     .foregroundStyle(.secondary)
             }
-            Text([RecordAge.text(person.anchorBirth, recordTime: quote.recordTime, date: quote.date), quote.dateText(.abbreviated)]
+            Text([RecordAge.text(person.life, recordTime: quote.recordTime, date: quote.date), quote.dateText(.abbreviated)]
                 .filter { !$0.isEmpty }
                 .joined(separator: " · "))
                 .font(.caption)
@@ -550,7 +545,7 @@ struct PersonArtworkTab: View {
             Text(piece.descriptionText)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(3)
-            let age = RecordAge.text(person.anchorBirth, recordTime: piece.recordTime, date: piece.date)
+            let age = RecordAge.text(person.life, recordTime: piece.recordTime, date: piece.date)
             Text(age.isEmpty ? piece.dateText(.abbreviated) : age)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -713,7 +708,7 @@ extension PersonPhotosTab {
 
     @ViewBuilder
     private func growingUpItem(_ portrait: PortraitPhotoDTO) -> some View {
-        let label = portrait.label(birth: person.anchorBirth)
+        let label = portrait.label(life: person.life)
         let content = VStack(spacing: 4) {
             FaceCropView(photoId: portrait.photoId, box: portrait.box, size: 76)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -795,8 +790,7 @@ struct PersonGrowthTab: View {
     /// Children under eighteen, other than this person — the web's `CHILD_MONTHS`.
     private var siblings: [Person] {
         people.filter { other in
-            guard other.id != person.id, !other.isPregnancy, let birthday = other.birthday else { return false }
-            return AgeSteps.monthsOld(birthday: birthday, at: Date().localRecordDay()) < 18 * 12
+            other.id != person.id && other.life.isChild()
         }
     }
 
@@ -813,10 +807,14 @@ struct PersonGrowthTab: View {
                         .pickerStyle(.segmented)
                     }
                     if authService.access.canContribute(to: person) {
-                        Button(Copy.person.measure) {
+                        let add = Button(person.hasDied ? Copy.person.addMeasurement : Copy.person.measure) {
                             addFlow.open(.measurement(personId: person.id))
                         }
-                        .buttonStyle(.borderedProminent)
+                        if person.hasDied {
+                            add.buttonStyle(.bordered)
+                        } else {
+                            add.buttonStyle(.borderedProminent)
+                        }
                     }
                 }
 
@@ -874,13 +872,12 @@ struct PersonGrowthTab: View {
                 id: person.id,
                 label: person.name.firstName,
                 color: AgeSeries.palette[0],
-                points: AgeChart.chartPoints(person.growthData, birthday: birthday, type: type)
+                points: AgeChart.chartPoints(person.growthData, life: person.life, type: type)
             )
-            let nowMonths = Double(AgeSteps.monthsOld(birthday: birthday, at: Date().localRecordDay()))
+            let nowMonths = Double(AgeSteps.monthsOld(birthday: birthday, at: person.life.lastAgedDay()))
             let maxAge = max(nowMonths + 1, 12)
             let others: [AgeSeries] = showSiblings ? siblings.enumerated().compactMap { index, sibling in
-                guard let siblingBirthday = sibling.birthday else { return nil }
-                let points = AgeChart.chartPoints(sibling.growthData, birthday: siblingBirthday, type: type).filter { $0.ageMonths <= maxAge }
+                let points = AgeChart.chartPoints(sibling.growthData, life: sibling.life, type: type).filter { $0.ageMonths <= maxAge }
                 guard !points.isEmpty else { return nil }
                 return AgeSeries(
                     id: sibling.id,

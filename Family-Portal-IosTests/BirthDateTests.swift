@@ -216,6 +216,7 @@ struct BirthDateTests {
         #expect(person.name == "Rowan")
         #expect(person.birth == StatedDate(day: birthday))
         #expect(person.statedBirthKind == nil)
+        #expect(person.died == nil)
     }
 }
 

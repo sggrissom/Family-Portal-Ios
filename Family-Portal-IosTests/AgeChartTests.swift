@@ -14,7 +14,7 @@ struct AgeChartTests {
         let early = GrowthData(measurementType: .height, value: 30, unit: .inches, date: DaySummaryTests.date("2024-05-02T00:00:00Z"))
         let weight = GrowthData(measurementType: .weight, value: 32, unit: .pounds, date: DaySummaryTests.date("2026-09-02T00:00:00Z"))
 
-        let points = AgeChart.chartPoints([metric, early, weight], birthday: person.birthday!, type: .height)
+        let points = AgeChart.chartPoints([metric, early, weight], life: person.life, type: .height)
 
         #expect(points.map(\.id) == [early.id, metric.id])
         #expect(points[0].ageMonths == 12)

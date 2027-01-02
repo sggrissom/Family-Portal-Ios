@@ -22,7 +22,9 @@ struct InterviewSetupView: View {
 
     var body: some View {
         Group {
-            if let setup {
+            if let setup, setup.person.life.hasDied {
+                pastOnly(setup)
+            } else if let setup {
                 form(setup)
             } else if let loadError {
                 ContentUnavailableView {
@@ -36,12 +38,43 @@ struct InterviewSetupView: View {
                 ProgressView()
             }
         }
-        .navigationTitle(setup.map { Copy.interview.setup.title($0.person.name.firstName) } ?? Copy.interview.title)
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $asking) { id in
             InterviewAskView(interviewId: id)
         }
         .task { await load() }
+    }
+
+    private var title: String {
+        guard let person = setup?.person else { return Copy.interview.title }
+        return person.life.hasDied ? person.name : Copy.interview.setup.title(person.name.firstName)
+    }
+
+    @ViewBuilder
+    private func inProgressSection(_ setup: GetInterviewSetupResponseDTO) -> some View {
+        if setup.inProgress.id > 0 {
+            Section {
+                Text(Copy.interview.setup.inProgress(setup.person.name.firstName, answered: setup.answered, total: setup.inProgress.questionIds.count))
+                Button(Copy.interview.setup.continue) {
+                    asking = setup.inProgress.id
+                }
+                .bold()
+            }
+        }
+    }
+
+    /// Someone who has died can have interviews typed in, but no new one started.
+    private func pastOnly(_ setup: GetInterviewSetupResponseDTO) -> some View {
+        Form {
+            inProgressSection(setup)
+            Section {
+                Text(Copy.interview.setup.hasDied(setup.person.name.firstName))
+                NavigationLink(Copy.interview.tab.typeIn) {
+                    PastInterviewView(personId: personId)
+                }
+            }
+        }
     }
 
     private func form(_ setup: GetInterviewSetupResponseDTO) -> some View {
@@ -50,15 +83,7 @@ struct InterviewSetupView: View {
         let count = setup.questions.filter { checked.contains(Interviews.ref($0)) }.count + oneOffs.count
         let hasInProgress = setup.inProgress.id > 0
         return Form {
-            if hasInProgress {
-                Section {
-                    Text(Copy.interview.setup.inProgress(name, answered: setup.answered, total: setup.inProgress.questionIds.count))
-                    Button(Copy.interview.setup.continue) {
-                        asking = setup.inProgress.id
-                    }
-                    .bold()
-                }
-            }
+            inProgressSection(setup)
 
             if let startError {
                 Section {

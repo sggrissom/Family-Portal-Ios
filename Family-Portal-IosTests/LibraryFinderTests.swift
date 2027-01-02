@@ -21,6 +21,13 @@ struct LibraryFinderTests {
 
     // MARK: - Age windows
 
+    @Test("The ages stop at the death")
+    func windowsStopAtDeath() {
+        let windows = LibraryFinder.windows(birthday: day(2020, 3, 15), lastDay: day(2021, 5, 31), now: day(2024, 9, 1, 12))
+        #expect(windows.map(\.label) == ["0–6 months", "6–12 months", "12–18 months"])
+        #expect(windows.last?.to == day(2021, 6, 1))
+    }
+
     @Test("Half-years until two, then whole years, up to today")
     func windowsSplitByAge() {
         let windows = LibraryFinder.windows(birthday: day(2020, 3, 15), now: day(2024, 9, 1, 12))

@@ -241,12 +241,13 @@ extension GrowthComparison.Sample {
 
 extension GrowthComparison.Candidate {
     init(_ person: Person, type: MeasurementType) {
+        let life = person.life
         self.init(
             id: person.id,
             birthday: person.birthday,
             isPregnancy: person.isPregnancy,
             samples: person.growthData
-                .filter { $0.measurementType == type }
+                .filter { $0.measurementType == type && !life.isAfterDeath($0.date) }
                 .map { GrowthComparison.Sample($0) }
         )
     }

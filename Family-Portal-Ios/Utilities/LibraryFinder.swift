@@ -26,10 +26,11 @@ nonisolated enum LibraryFinder {
         }
     }
 
-    /// Every window from birth to today, youngest first. `birthday` is a record date, as `Person.birthday` holds it.
-    static func windows(birthday: Date, now: Date = Date()) -> [AgeWindow] {
+    /// Every window from birth to today, or to `lastDay` when that came first, youngest first. Both are record dates, as `Person.birthday` holds them.
+    static func windows(birthday: Date, lastDay: Date? = nil, now: Date = Date()) -> [AgeWindow] {
         let birth = birthday.recordDate
-        let today = now.localWallClock()
+        let dayAfter = lastDay.flatMap { utc.date(byAdding: .day, value: 1, to: $0.recordDate) }
+        let today = min(now.localWallClock(), dayAfter ?? .distantFuture)
         var windows: [AgeWindow] = []
         var start = 0
         // A hundred and twenty years is the most anybody gets.

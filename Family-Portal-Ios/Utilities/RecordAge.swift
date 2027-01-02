@@ -5,10 +5,9 @@ nonisolated enum RecordAge {
     /// `short` is "5 yr 2 mo", `long` is "5 years 2 months" and to the day under two, and `years` drops the months from two up.
     enum Style: Sendable, CaseIterable { case short, long, years }
 
-    /// An age, "about 7" when the birth date leaves it uncertain, or empty when it is unknown or the record has no one day.
-    /// Pass `Person.anchorBirth`, which is `nil` for an expected baby.
-    static func text(_ birth: StatedDate?, recordTime: RecordTime?, date: Date, style: Style = .short) -> String {
-        guard let birth, recordTime?.isExactDay ?? true, let age = birth.age(on: Civil(date)) else { return "" }
+    /// An age, "about 7" when the birth date leaves it uncertain, or empty when it is unknown, the record has no one day or they had died by then.
+    static func text(_ life: LifeDates?, recordTime: RecordTime?, date: Date, style: Style = .short) -> String {
+        guard let life, !life.isAfterDeath(date), let birth = life.anchorBirth, recordTime?.isExactDay ?? true, let age = birth.age(on: Civil(date)) else { return "" }
 
         if birth.isYearOnly {
             let years = age.months / 12
@@ -35,9 +34,11 @@ nonisolated enum RecordAge {
 /// How old someone is now, as lists and the profile word it.
 nonisolated enum PersonAge {
 
-    /// Under a name in a list: an age, a due date, "Born 1950" when only the year is known, or nothing — `personAgeNote`.
-    static func note(_ birth: StatedDate, isPregnancy: Bool, today: Date = Date().localRecordDay()) -> String {
-        if isPregnancy { return dueSummary(birth, today: today) }
+    /// Under a name in a list: an age, a due date, "Born 1950" when only the year is known, the years of someone who has died, or nothing — `personAgeNote`.
+    static func note(_ life: LifeDates, today: Date = Date().localRecordDay()) -> String {
+        if life.hasDied { return life.years }
+        let birth = life.birth
+        if life.isPregnancy { return dueSummary(birth, today: today) }
         if birth.isYearOnly { return birth.isValid ? "Born \(birth.value)" : "" }
         guard let age = birth.age(on: Civil(today)), let born = birth.days?.first else { return "" }
         if age.about { return age.months == 0 ? "< 1m" : "about \(age.months)m" }
@@ -45,8 +46,10 @@ nonisolated enum PersonAge {
     }
 
     /// Under the name on a profile: "3 years · born May 2, 2023", "About 8 months · born January 2026", "Born 1950" — the web's `ageLine`.
-    static func profileLine(_ birth: StatedDate, isPregnancy: Bool, today: Date = Date().localRecordDay()) -> String {
-        if isPregnancy { return dueSummary(birth, today: today) }
+    static func profileLine(_ life: LifeDates, today: Date = Date().localRecordDay()) -> String {
+        if life.hasDied { return life.years }
+        let birth = life.birth
+        if life.isPregnancy { return dueSummary(birth, today: today) }
         guard let first = birth.days?.first else { return "" }
 
         let date: String

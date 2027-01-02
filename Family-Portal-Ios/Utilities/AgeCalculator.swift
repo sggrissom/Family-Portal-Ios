@@ -80,9 +80,9 @@ enum AgeCalculator {
 }
 
 extension Person {
-    /// How old this person was on `date` — "3 years", "7 months" — or `nil` when their birthday isn't recorded.
+    /// How old this person was on `date` — "3 years", "7 months" — or `nil` when their birthday isn't recorded or they had died by then.
     func age(on date: Date) -> String? {
-        guard let birthday else { return nil }
+        guard let birthday, !life.isAfterDeath(date) else { return nil }
         return AgeCalculator.age(from: birthday, at: date, isPregnancy: isPregnancy)
     }
 }

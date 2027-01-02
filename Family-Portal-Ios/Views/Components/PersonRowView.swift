@@ -4,9 +4,7 @@ struct PersonRowView: View {
     let name: String
     /// The server's wording for how this person relates to the signed-in account's own person. `nil` for anyone the relationship graph doesn't reach, which leaves the age standing alone rather than showing a placeholder.
     let relationship: String?
-    let birth: StatedDate
-    /// Travels with `birth`, which it qualifies: the same date is a due date or a birth date depending on it.
-    let isPregnancy: Bool
+    let life: LifeDates
     let profilePhotoRemoteId: Int?
     let crop: ProfilePhotoCrop
     let avatarSize: CGFloat
@@ -14,16 +12,14 @@ struct PersonRowView: View {
     init(
         name: String,
         relationship: String?,
-        birth: StatedDate,
-        isPregnancy: Bool = false,
+        life: LifeDates,
         profilePhotoRemoteId: Int?,
         crop: ProfilePhotoCrop = .centered,
         avatarSize: CGFloat = 80
     ) {
         self.name = name
         self.relationship = relationship
-        self.birth = birth
-        self.isPregnancy = isPregnancy
+        self.life = life
         self.profilePhotoRemoteId = profilePhotoRemoteId
         self.crop = crop
         self.avatarSize = avatarSize
@@ -33,8 +29,7 @@ struct PersonRowView: View {
         self.init(
             name: person.name,
             relationship: person.relationship,
-            birth: person.birth,
-            isPregnancy: person.isPregnancy,
+            life: person.life,
             profilePhotoRemoteId: person.profilePhotoId,
             crop: ProfilePhotoCrop(
                 x: person.profileCropX,
@@ -46,7 +41,7 @@ struct PersonRowView: View {
     }
 
     var body: some View {
-        let age = PersonAge.note(birth, isPregnancy: isPregnancy)
+        let age = PersonAge.note(life)
         HStack(spacing: 12) {
             PersonAvatarView(
                 name: name,

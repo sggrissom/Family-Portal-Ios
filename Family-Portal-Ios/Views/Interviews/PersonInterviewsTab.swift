@@ -7,6 +7,7 @@ struct PersonInterviewsTab: View {
     /// The person's server id.
     let personId: Int
     let personName: String
+    let hasDied: Bool
     let canContribute: Bool
 
     enum Mode: String, CaseIterable, Identifiable {
@@ -84,7 +85,7 @@ struct PersonInterviewsTab: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-        } else {
+        } else if !hasDied && !bundle.person.life.hasDied {
             NavigationLink {
                 InterviewSetupView(personId: personId)
             } label: {
@@ -113,9 +114,9 @@ struct PersonInterviewsTab: View {
                                 .frame(width: 40, height: 40)
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(Interviews.title(interview, personName: bundle.person.name, birthday: bundle.person.fullBirthday))
+                            Text(Interviews.title(interview, personName: bundle.person.name, birthday: bundle.person.life.birthday(on: interview.date)))
                                 .foregroundStyle(.primary)
-                            Text(Interviews.columnLabel(interview, birthday: bundle.person.fullBirthday)
+                            Text(Interviews.columnLabel(interview, birthday: bundle.person.life.birthday(on: interview.date))
                                 + (interview.isInProgress ? " · \(Copy.interview.tab.inProgress)" : ""))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -214,7 +215,7 @@ struct PersonInterviewsTab: View {
                             NavigationLink {
                                 InterviewView(interviewId: interview.id)
                             } label: {
-                                Text(Interviews.columnLabel(interview, birthday: bundle.person.fullBirthday))
+                                Text(Interviews.columnLabel(interview, birthday: bundle.person.life.birthday(on: interview.date)))
                                     .font(.caption.weight(.semibold))
                                     .frame(width: Self.cellWidth, alignment: .leading)
                             }

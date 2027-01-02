@@ -2,28 +2,35 @@ import Foundation
 
 /// A year of someone's life on their Story tab.
 struct StoryChapter: Identifiable {
-    /// Whole years old; nil before birth.
+    /// "Age 3", or empty when there is no full birthday to divide the days by.
+    let title: String
+    /// Whole years old; nil before birth and after the death.
     let age: Int?
     var days: [DaySummary]
     var grew: String
 
-    var id: String { age.map(String.init) ?? "before" }
+    var id: String { title }
 }
 
 /// Groups a person's days into age chapters — a port of frontend/lib/story.ts.
 enum Story {
 
     /// Days newest first in, chapters newest first out.
-    static func chapters(_ days: [DaySummary], birthday: Date) -> [StoryChapter] {
+    static func chapters(_ days: [DaySummary], life: LifeDates) -> [StoryChapter] {
+        guard let birthday = life.fullBirthday else {
+            return [StoryChapter(title: "", age: nil, days: days, grew: "")]
+        }
         var chapters: [StoryChapter] = []
         for day in days {
             guard let date = DaySummaries.date(of: day.day) else { continue }
             let months = AgeSteps.monthsOld(birthday: birthday, at: date)
-            let age: Int? = months < 0 ? nil : months / 12
-            if let last = chapters.last, last.age == age {
+            let isLater = life.isAfterDeath(date)
+            let age: Int? = months < 0 || isLater ? nil : months / 12
+            let title = isLater ? "Later" : chapterTitle(age)
+            if chapters.last?.title == title {
                 chapters[chapters.count - 1].days.append(day)
             } else {
-                chapters.append(StoryChapter(age: age, days: [day], grew: ""))
+                chapters.append(StoryChapter(title: title, age: age, days: [day], grew: ""))
             }
         }
         for index in chapters.indices {

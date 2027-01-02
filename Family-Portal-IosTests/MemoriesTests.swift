@@ -26,10 +26,10 @@ struct MemoriesTests {
     }
 
     static let birth = StatedDate(kind: .day, value: "2019-03-04")
-    static let people: [Int: (name: String, birth: StatedDate?)] = [
-        1: ("Clara Whitfield", birth),
-        2: ("Rowan Whitfield", nil),
-        3: ("Jake Whitfield", nil),
+    static let people: [Int: (name: String, life: LifeDates)] = [
+        1: ("Clara Whitfield", LifeDates(birth: birth)),
+        2: ("Rowan Whitfield", LifeDates()),
+        3: ("Jake Whitfield", LifeDates()),
     ]
 
     @Test("A response decodes, with null lists as empty")
