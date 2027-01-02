@@ -469,11 +469,32 @@ final class SyncService {
             died: payload.died,
             statedDeath: payload.statedDeath
         )
-        let response: UpdatePersonResponseDTO = try await apiClient.callRPC(.updatePerson, payload: request)
+        let response = try await sendPersonEdit(request)
         applyPersonDTO(response.person, to: person)
         person.isExtended = response.person.extended
         try modelContext.save()
         if payload.birthChanged { needsPullAfterQueue = true }
+    }
+
+    /// An edit that says nothing about the birth date is refused when the server has since been given a full one, so that one is read and sent back.
+    private func sendPersonEdit(_ request: UpdatePersonRequestDTO) async throws -> UpdatePersonResponseDTO {
+        do {
+            return try await apiClient.callRPC(.updatePerson, payload: request)
+        } catch let error as APIError {
+            guard case .server(statusCode: 400, message: _) = error, request.birthdate.isEmpty, request.statedBirth == nil else { throw error }
+            let held: UpdatePersonResponseDTO = try await apiClient.callRPC(.getPerson, payload: GetPersonRequestDTO(id: request.id))
+            guard let birthday = held.person.birth.fullDate else { throw error }
+            return try await apiClient.callRPC(.updatePerson, payload: UpdatePersonRequestDTO(
+                id: request.id,
+                name: request.name,
+                gender: request.gender,
+                birthdate: dateToAPIString(birthday),
+                isPregnancy: held.person.isPregnancy,
+                statedBirth: nil,
+                died: request.died,
+                statedDeath: request.statedDeath
+            ))
+        }
     }
 
     private func executeSetProfilePhoto(_ operation: PendingOperation) async throws {
@@ -768,15 +789,16 @@ final class SyncService {
         )
     }
 
-    func updatePerson(_ person: Person, birthChanged: Bool = false) async throws {
+    /// Only a birth date or death this edit changed is stated. The rest may be out of date here, and the server keeps what it isn't told.
+    func updatePerson(_ person: Person, birthChanged: Bool = false, deathChanged: Bool = false) async throws {
         let payload = UpdatePersonPayload(
             name: person.name,
             gender: genderToInt(person.gender),
             birthdate: person.birth.fullDate.map(dateToAPIString) ?? "",
             isPregnancy: person.isPregnancy,
-            statedBirth: person.statedBirthKind == nil ? nil : person.birth,
-            died: person.died,
-            statedDeath: person.statedDeathKind == nil ? nil : person.death,
+            statedBirth: birthChanged && person.statedBirthKind != nil ? person.birth : nil,
+            died: deathChanged ? person.hasDied : nil,
+            statedDeath: deathChanged ? person.death : nil,
             birthChanged: birthChanged
         )
 

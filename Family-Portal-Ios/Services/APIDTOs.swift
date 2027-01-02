@@ -902,8 +902,13 @@ nonisolated struct AddPersonResponseDTO: Decodable, Sendable {
     @OrZero var photos: [ImageDTO]
 }
 
+/// Also what `GetPerson` answers with, its records aside.
 nonisolated struct UpdatePersonResponseDTO: Decodable, Sendable {
     let person: PersonDTO
+}
+
+nonisolated struct GetPersonRequestDTO: Encodable, Sendable {
+    let id: Int
 }
 
 nonisolated struct SetProfilePhotoRequestDTO: Encodable, Sendable {
