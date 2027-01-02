@@ -422,13 +422,16 @@ final class SyncService {
             extended: payload.extended,
             statedBirth: payload.statedBirth,
             died: payload.died,
-            statedDeath: payload.statedDeath
+            statedDeath: payload.statedDeath,
+            familyId: payload.familyId
         )
         let response: AddPersonResponseDTO = try await apiClient.callRPC(.addPerson, payload: request)
         dropPulledCopies(of: person, serverId: response.person.id)
         applyPersonDTO(response.person, to: person)
         person.isExtended = response.person.extended
         try modelContext.save()
+        // The response has no edges, so the tree and the roster's bands need a pull to show the relationship.
+        if request.anchorId != 0 { needsPullAfterQueue = true }
     }
 
     /// The anchor's server id, or 0 when there is nothing to state. An anchor the user has since deleted drops the relationship rather than blocking the person forever; one that is merely still uploading throws, so the operation is parked and retried with the relationship intact.
@@ -748,7 +751,8 @@ final class SyncService {
             extended: person.isExtended,
             statedBirth: person.birth,
             died: person.died,
-            statedDeath: person.death
+            statedDeath: person.death,
+            familyId: person.familyRemoteId
         )
 
         // The anchor is a dependency only while it is unsynced, so the create waits at the gate instead of spending a request to learn the same thing.

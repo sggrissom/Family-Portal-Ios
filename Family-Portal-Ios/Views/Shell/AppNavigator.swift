@@ -35,6 +35,8 @@ enum AppRoute: Hashable {
     case growth
     /// Who is in immediate and extended family.
     case people
+    /// The family tree around a person, by local id.
+    case tree(UUID)
     case history
     case chat
     case activities
@@ -233,6 +235,8 @@ private struct AppRouteDestination: View {
             GrowthRootView()
         case .people:
             PeopleView()
+        case .tree(let id):
+            FamilyTreeView(personId: id)
         case .history:
             HistoryView()
         case .chat:

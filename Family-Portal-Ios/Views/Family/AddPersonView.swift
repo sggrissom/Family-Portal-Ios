@@ -25,9 +25,21 @@ struct AddPersonView: View {
     @State private var isExtended: Bool
     @State private var isSaving = false
 
+    /// The household to add them to; `nil` is the account's own.
+    private let familyId: Int?
+
     /// `isExtended` preselects the group: true only from the extended list, and never changed by the relation stated.
     init(isExtended: Bool = false) {
         _isExtended = State(initialValue: isExtended)
+        familyId = nil
+    }
+
+    /// Opened from someone's family tree: starts on that relation to them, in their household.
+    init(_ stated: StatedRelation, of relative: Person) {
+        _isExtended = State(initialValue: false)
+        _relation = State(initialValue: RelationOption.neutral(stated))
+        _anchorId = State(initialValue: relative.id)
+        familyId = relative.familyRemoteId
     }
 
     private var anchor: Person? {
@@ -93,8 +105,8 @@ struct AddPersonView: View {
                 } header: {
                     Text("Name")
                 } footer: {
-                    // Someone in several families can't tell otherwise where a new person lands: always the account's own.
-                    if authService.families.count > 1, let family = authService.families.first(where: { $0.id == authService.currentUser?.familyId }) {
+                    // Someone in several families can't tell otherwise where a new person lands.
+                    if authService.families.count > 1, let family = authService.families.first(where: { $0.id == familyId ?? authService.currentUser?.familyId }) {
                         Text("Adds to \(family.name.isEmpty ? "your family" : family.name).")
                     }
                 }
@@ -197,7 +209,7 @@ struct AddPersonView: View {
                 stated: relation?.stated,
                 anchorId: anchorRemoteId ?? 0,
                 suggestions: suggestions
-            )) { _, _ in
+            ), initial: true) { _, _ in
                 coAnchorIds = CoAnchorPicker.defaultSelection(coAnchorSuggestions)
             }
             // Ticked afresh whenever the relationship or its anchor changes, as on the web; a hand-made untick survives anything else.
@@ -215,6 +227,7 @@ struct AddPersonView: View {
             isPregnancy: isPregnancy,
             isExtended: isExtended
         )
+        person.familyRemoteId = familyId
         person.birth = born.stated
         if asksAboutDeath, let died = death.death(isPregnancy: isPregnancy) {
             person.death = died
