@@ -56,6 +56,15 @@ struct LifeDatesTests {
         #expect(LifeDates(birth: stated("1931")).lastAgedDay(day("2026-09-27")) == day("2026-09-27"))
     }
 
+    @Test("The last day known alive is the earliest the death allows")
+    func lastKnown() {
+        let today = day("2026-09-27")
+        #expect(life("1931", "2004-06").lastKnownDay(today) == day("2004-06-01"))
+        #expect(life("1931", "2027").lastKnownDay(today) == today)
+        #expect(life("1931", "").lastKnownDay(today) == nil)
+        #expect(LifeDates(birth: stated("1931")).lastKnownDay(today) == today)
+    }
+
     @Test("A record after the death has no age")
     func recordAge() {
         func age(_ died: String, on value: String) -> String {
@@ -287,9 +296,9 @@ struct DeathTests {
 
     @Test("A book words no age after the death")
     func books() throws {
-        let nana = BookPersonDTO(id: 1, name: "Nana", birthday: "1931-03-04T00:00:00Z", died: true, statedDeath: stated("2004-06"))
         let theo = BookPersonDTO(id: 2, name: "Theo", birthday: "2001-06-01T00:00:00Z")
-        func ages(from start: String, to end: String, moment: String) -> String? {
+        func ages(from start: String, to end: String, moment: String, died: String) -> String? {
+            let nana = BookPersonDTO(id: 1, name: "Nana", birthday: "1931-03-04T00:00:00Z", died: true, statedDeath: stated(died))
             let sources = BookSourcesDTO(
                 people: [nana, theo],
                 milestones: [BookMilestoneDTO(id: 30, personId: 1, description: "Tea", milestoneDate: "\(moment)T00:00:00Z")],
@@ -307,8 +316,10 @@ struct DeathTests {
             )
             return BookAssembler(book: book, sources: sources).assemble().chapters.first { $0.title == "Nana" }?.dates
         }
-        #expect(ages(from: "2004-01-01", to: "2006-01-01", moment: "2004-02-01") == "Age 72 to 73")
-        #expect(ages(from: "2005-01-01", to: "2006-01-01", moment: "2005-02-01") == "")
+        #expect(ages(from: "2004-01-01", to: "2006-01-01", moment: "2004-02-01", died: "2004-06-20") == "Age 72 to 73")
+        #expect(ages(from: "2004-01-01", to: "2006-01-01", moment: "2004-02-01", died: "2004-06") == "1931–2004")
+        #expect(ages(from: "2004-01-01", to: "2006-01-01", moment: "2004-02-01", died: "") == "Born 1931, has died")
+        #expect(ages(from: "2005-01-01", to: "2006-01-01", moment: "2005-02-01", died: "2004-06-20") == "1931–2004")
     }
 
     @Test("Spotlight gives the years, not just the birth")

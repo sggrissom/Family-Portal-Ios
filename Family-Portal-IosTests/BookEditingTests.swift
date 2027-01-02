@@ -196,6 +196,92 @@ struct BookEditingTests {
         #expect(BookPlans.ageNow(birthday: "2021-06-01T00:00:00Z", today: "2026-05-31") == 4)
     }
 
+    // MARK: - Who a book can be about
+
+    private static func candidate(_ id: Int, _ name: String, _ kind: StatedDate.Kind, _ value: String = "", isExtended: Bool = false, isPregnancy: Bool = false, died: StatedDate? = nil) -> BookPlans.Candidate {
+        BookPlans.Candidate(id: id, name: name, life: LifeDates(birth: StatedDate(kind: kind, value: value), isPregnancy: isPregnancy, death: died), isExtended: isExtended)
+    }
+
+    private static let june = candidate(1, "June", .day, "2024-03-14")
+    private static let gran = candidate(2, "Gran", .year, "1950")
+    private static let pearl = candidate(3, "Pearl", .around, "1931", died: StatedDate(kind: .year, value: "2004"))
+    private static let ada = candidate(4, "Ada", .unknown)
+    private static let baby = candidate(5, "Baby", .day, "2026-09-20", isPregnancy: true)
+
+    @Test("Only a first year and a year of age go by exact age")
+    func exactAge() {
+        #expect(BookPlans.goesByExactAge(BookPreset.firstYear, .calendar))
+        #expect(BookPlans.goesByExactAge(BookPreset.year, .age))
+        #expect(!BookPlans.goesByExactAge(BookPreset.year, .calendar))
+        #expect(!BookPlans.goesByExactAge(BookPreset.year, .past))
+        #expect(!BookPlans.goesByExactAge(BookPreset.familyYear, .age))
+        #expect(!BookPlans.goesByExactAge(BookPreset.custom, .calendar))
+    }
+
+    @Test("Everyone but an expected baby is offered, however well their birth date is known")
+    func eligible() {
+        let everyone = [Self.june, Self.gran, Self.pearl, Self.ada, Self.baby]
+        #expect(BookPlans.eligible(everyone, today: "2026-10-01", exactAge: false).map(\.name) == ["June", "Gran", "Pearl", "Ada"])
+        #expect(BookPlans.eligible(everyone, today: "2026-10-01", exactAge: true).map(\.name) == ["June"])
+        #expect(!Self.gran.isBorn(by: "1950-01-01"))
+        #expect(Self.gran.isBorn(by: "1951-01-01"))
+        #expect(Self.ada.isBorn(by: "1900-01-01"))
+    }
+
+    @Test("Years go back to the earliest birth, and a century for an unknown one")
+    func yearsToOffer() {
+        func years(_ people: BookPlans.Candidate...) -> [Int] { BookPlans.yearsToOffer(people, today: "2026-10-01") }
+        #expect(years(Self.june) == [2026, 2025, 2024])
+        #expect(years(Self.june, Self.gran).last == 1950)
+        #expect(years(Self.june, Self.ada).last == 1926)
+        #expect(years() == [2026])
+    }
+
+    @Test("A book about one person starts on the youngest whose birth date is known")
+    func youngest() {
+        #expect(BookPlans.youngest([Self.ada, Self.gran, Self.june])?.name == "June")
+        #expect(BookPlans.youngest([Self.ada, Self.pearl, Self.gran])?.name == "Gran")
+        #expect(BookPlans.youngest([Self.ada])?.name == "Ada")
+        #expect(BookPlans.youngest([]) == nil)
+    }
+
+    private static let household = [
+        candidate(11, "Kid", .year, "2015"),
+        candidate(12, "Mom", .year, "1985"),
+        candidate(13, "Aunt", .year, "1980", isExtended: true),
+        candidate(14, "Grandpa", .year, "1931", died: StatedDate(kind: .year, value: "2004")),
+        candidate(15, "Pearl", .year, "1935", died: .unknown),
+    ]
+
+    private static func ticked(_ year: Int, _ choices: [Int: Bool] = [:], among people: [BookPlans.Candidate] = BookEditingTests.household) -> [String] {
+        let ids = BookPlans.yearbookPeople(people, year: year, choices: choices)
+        return ids.compactMap { id in people.first { $0.id == id }?.name }
+    }
+
+    @Test("A yearbook starts with immediate people who could have been alive that year")
+    func yearbook() {
+        #expect(Self.ticked(2025) == ["Kid", "Mom", "Pearl"])
+        #expect(Self.ticked(2004) == ["Mom", "Grandpa", "Pearl"])
+        #expect(Self.ticked(2005) == ["Mom", "Pearl"])
+    }
+
+    @Test("What was ticked and unticked by hand survives a change of year")
+    func yearbookChoices() {
+        let choices = [14: true, 13: true, 12: false]
+        #expect(Self.ticked(2025, choices) == ["Kid", "Aunt", "Grandpa", "Pearl"])
+        #expect(Self.ticked(2004, choices) == ["Aunt", "Grandpa", "Pearl"])
+    }
+
+    @Test("A yearbook is never more than twelve, and leaves a gap where someone was unticked")
+    func yearbookLimit() {
+        let many = (0..<15).map { Self.candidate($0 + 1, "P\($0)", .year, String(1950 + $0)) }
+        #expect(Self.ticked(2025, among: many) == many.dropFirst(3).map(\.name))
+        #expect(Self.ticked(2025, [15: false], among: many).count == 11)
+        let chosen = Self.ticked(2025, [1: true], among: many)
+        #expect(chosen.count == 12)
+        #expect(chosen.contains("P0"))
+    }
+
     @Test("Book write proc names match the backend")
     func procNames() {
         #expect(RPCMethod.getBookSources.rawValue == "GetBookSources")
