@@ -396,10 +396,11 @@ enum BookPlans {
 
     /// Youngest first, with those whose birth date is unknown last.
     private static func youngestFirst(_ people: [Candidate]) -> [Candidate] {
-        people.enumerated()
-            .map { (offset: $0.offset, born: $0.element.life.birth.days?.first.key ?? "", person: $0.element) }
-            .sorted { $0.born == $1.born ? $0.offset < $1.offset : $0.born > $1.born }
-            .map(\.person)
+        let born: [String] = people.map { $0.life.birth.days?.first.key ?? "" }
+        let order = people.indices.sorted { a, b in
+            born[a] == born[b] ? a < b : born[a] > born[b]
+        }
+        return order.map { people[$0] }
     }
 
     static func youngest(_ people: [Candidate]) -> Candidate? {
@@ -419,7 +420,7 @@ enum BookPlans {
     /// Years a book could cover, newest first. An unknown birth date allows a century.
     static func yearsToOffer(_ people: [Candidate], today: String) -> [Int] {
         let thisYear = Int(today.prefix(4)) ?? 2026
-        let births = people.map { $0.life.birth.days?.first.year ?? thisYear - 100 }
+        let births: [Int] = people.map { $0.life.birth.days?.first.year ?? thisYear - 100 }
         return Array(stride(from: thisYear, through: min(births.min() ?? thisYear, thisYear), by: -1))
     }
 
