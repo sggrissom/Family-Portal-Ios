@@ -8,7 +8,7 @@ import Testing
 @Suite("Birth dates")
 struct BirthDateTests {
 
-    private static let undated = "0001-01-01T00:00:00Z"
+    nonisolated private static let undated = "0001-01-01T00:00:00Z"
 
     private static func dto(birthday: String = undated, statedBirth: [String: String]?, isPregnancy: Bool = false) throws -> PersonDTO {
         try APIClient.decode(PersonDTO.self, from: Fixture.data(
