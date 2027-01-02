@@ -624,6 +624,8 @@ nonisolated struct AddPersonRequestDTO: Encodable, Sendable {
     let statedBirth: StatedDate?
     let died: Bool?
     let statedDeath: StatedDate?
+    /// Left out to add to the account's own household.
+    let familyId: Int?
 
     nonisolated init(
         name: String,
@@ -637,7 +639,8 @@ nonisolated struct AddPersonRequestDTO: Encodable, Sendable {
         extended: Bool = false,
         statedBirth: StatedDate? = nil,
         died: Bool? = nil,
-        statedDeath: StatedDate? = nil
+        statedDeath: StatedDate? = nil,
+        familyId: Int? = nil
     ) {
         self.name = name
         self.gender = gender
@@ -651,6 +654,7 @@ nonisolated struct AddPersonRequestDTO: Encodable, Sendable {
         self.statedBirth = statedBirth
         self.died = died
         self.statedDeath = statedDeath
+        self.familyId = familyId
     }
 }
 
@@ -745,6 +749,24 @@ nonisolated struct GetPersonRelationsResponseDTO: Codable, Sendable {
     @OrZero var relations: [RelationViewDTO]
     /// False when the caller may see this person but not edit them, which is the server's own answer rather than something the app re-derives.
     @OrZero var manageable: Bool
+}
+
+nonisolated struct GetRelationLabelsRequestDTO: Encodable, Sendable {
+    let subjectId: Int
+}
+
+/// What one visible person is to the subject. Anyone the server can't name is left out.
+nonisolated struct RelationLabelDTO: Codable, Sendable {
+    @OrZero var personId: Int
+    @OrZero var label: String
+}
+
+nonisolated struct GetRelationLabelsResponseDTO: Codable, Sendable {
+    @OrZero var labels: [RelationLabelDTO]
+
+    var byPersonId: [Int: String] {
+        Dictionary(labels.map { ($0.personId, $0.label) }, uniquingKeysWith: { first, _ in first })
+    }
 }
 
 nonisolated struct AddRelationRequestDTO: Encodable, Sendable {

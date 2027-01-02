@@ -4,15 +4,27 @@ import Foundation
 /// Nothing here goes through `SyncQueue`. A label is derived from edges this device cannot see all of, so the answer has to come from the server anyway; a queued edge would show a relationship the graph had not actually gained.
 struct PersonRelationService {
     private let apiClient: APIClient
+    private let cache: ActivitySnapshotCache
 
-    init(apiClient: APIClient = .shared) {
+    init(apiClient: APIClient = .shared, cache: ActivitySnapshotCache = .shared) {
         self.apiClient = apiClient
+        self.cache = cache
     }
 
     func relations(personId: Int) async throws -> GetPersonRelationsResponseDTO {
         try await apiClient.callRPC(
             .getPersonRelations,
             payload: GetPersonRelationsRequestDTO(personId: personId)
+        )
+    }
+
+    /// What everyone the account can see is to one person. The last answer is kept, so a tree opened once is labelled offline.
+    func labels(subjectId: Int) -> ActivityRead<GetRelationLabelsResponseDTO> {
+        cache.read(
+            .getRelationLabels,
+            payload: GetRelationLabelsRequestDTO(subjectId: subjectId),
+            key: ActivitySnapshotKey(.getRelationLabels, subjectId),
+            apiClient: apiClient
         )
     }
 

@@ -54,6 +54,11 @@ struct RelationOption: Identifiable, Hashable {
         RelationOption(label: "former partner", stated: .formerPartner, gender: nil),
     ]
 
+    /// The word that says nothing about gender, which a form opened for one relation starts on.
+    static func neutral(_ stated: StatedRelation) -> RelationOption? {
+        all.first { $0.stated == stated && $0.gender == nil }
+    }
+
     /// Without former partners for a server that doesn't know them and would refuse the whole save.
     static func offered(formerPartners: Bool) -> [RelationOption] {
         formerPartners ? all : all.filter { $0.stated != .formerPartner }

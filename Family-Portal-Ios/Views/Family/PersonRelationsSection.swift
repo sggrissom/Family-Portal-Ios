@@ -8,6 +8,10 @@ struct PersonRelationsSection: View {
     let personName: String
     /// Everyone else the anchor picker can offer, already narrowed to people the server knows about.
     let candidates: [Person]
+    /// Who the anchor picker starts on; the first candidate when nobody is named.
+    var startingAnchorId: UUID?
+    /// Runs once a relationship was added and the graph pulled.
+    var onAdded: (() -> Void)?
 
     /// The stored edges, as the last pull left them. Only used to work out which co-anchors to offer — the labels beside them are always the server's.
     @Query private var relations: [PersonRelation]
@@ -206,7 +210,7 @@ struct PersonRelationsSection: View {
 
     private func load() async {
         if anchorId == nil {
-            anchorId = candidates.first?.id
+            anchorId = startingAnchorId ?? candidates.first?.id
         }
         do {
             graph = try await service.relations(personId: personId)
@@ -232,6 +236,7 @@ struct PersonRelationsSection: View {
             coAnchorIds = []
             errorMessage = nil
             await syncService.pullFamilyData()
+            onAdded?()
         } catch {
             errorMessage = error.localizedDescription
         }

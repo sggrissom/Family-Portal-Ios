@@ -121,6 +121,8 @@ nonisolated struct CreatePersonPayload: Codable, Sendable {
     /// Both absent for the living, and from operations queued by an earlier build.
     var died: Bool? = nil
     var statedDeath: StatedDate? = nil
+    /// The household to add them to. Absent means the account's own.
+    var familyId: Int? = nil
 }
 
 nonisolated struct UpdatePersonPayload: Codable, Sendable {
