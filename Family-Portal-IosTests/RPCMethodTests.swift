@@ -42,6 +42,7 @@ struct RPCMethodTests {
     @Test("Relationship proc names match the backend")
     func relationProcNames() {
         #expect(RPCMethod.getPersonRelations.rawValue == "GetPersonRelations")
+        #expect(RPCMethod.getRelationLabels.rawValue == "GetRelationLabels")
         #expect(RPCMethod.addRelation.rawValue == "AddRelation")
         #expect(RPCMethod.removeRelation.rawValue == "RemoveRelation")
     }
