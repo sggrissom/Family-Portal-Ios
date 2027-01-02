@@ -73,7 +73,9 @@ func applyPersonDTO(_ dto: PersonDTO, to person: Person) {
     person.name = dto.name
     person.gender = intToGender(dto.gender)
     person.relationship = nonEmpty(dto.relationship)
-    person.birthday = dto.birthday.recordDate
+    person.birth = dto.birth
+    // Nil keeps later edits from replacing a birth date the server didn't state in a form this build reads.
+    if dto.statedBirth?.isValid != true { person.statedBirthKind = nil }
     person.isPregnancy = dto.isPregnancy
     person.profilePhotoId = nonZero(dto.profilePhotoId)
     person.profileCropX = nonZero(dto.profileCropX)

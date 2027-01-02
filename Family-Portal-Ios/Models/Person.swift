@@ -7,7 +7,11 @@ final class Person {
     var remoteId: String? = nil
     var name: String
     var gender: Gender
+    /// Set only for a full date. Anything less exact is in `birth`.
     var birthday: Date? = nil
+    /// The birth date as the family knows it, read through `birth`. `nil` until a server that states it has sent it, or someone enters it here.
+    var statedBirthKind: String? = nil
+    var statedBirthValue: String? = nil
     /// True while `birthday` is a due date rather than a birth date, which is what makes the age read in weeks.
     var isPregnancy: Bool = false
     var profilePhotoId: Int? = nil
@@ -64,6 +68,44 @@ final class Person {
         self.growthData = growthData
         self.milestones = milestones
         self.photos = photos
+    }
+
+    /// The birth date as exactly as the family knows it; for an expected baby, the due date. A full date always comes from `birthday`.
+    var birth: StatedDate {
+        get {
+            if let kind = statedBirthKind.flatMap(StatedDate.Kind.init(rawValue:)), kind != .day {
+                let stated = StatedDate(kind: kind, value: statedBirthValue ?? "")
+                if stated.isValid { return stated }
+            }
+            guard let birthday else { return .unknown }
+            let day = StatedDate(day: birthday)
+            return day.isValid ? day : .unknown
+        }
+        set {
+            statedBirthKind = newValue.kind.rawValue
+            statedBirthValue = newValue.value
+            birthday = newValue.fullDate
+        }
+    }
+
+    /// What an age counts from: nothing for an expected baby or an unknown birth date.
+    var anchorBirth: StatedDate? {
+        isPregnancy || birth.kind == .unknown ? nil : birth
+    }
+
+    /// The exact birthday that charts, comparisons and reminders count from.
+    var fullBirthday: Date? {
+        isPregnancy ? nil : birth.fullDate
+    }
+
+    var lacksFullBirthday: Bool {
+        !isPregnancy && fullBirthday == nil
+    }
+
+    /// Whether the server understands a birth date that isn't a full one. It says so by sending `statedBirth`; a roster with nobody synced yet can't tell.
+    static func acceptsIncompleteBirths(_ people: [Person]) -> Bool {
+        let synced = people.filter { $0.remoteId != nil }
+        return synced.isEmpty || synced.contains { $0.statedBirthKind != nil }
     }
 }
 

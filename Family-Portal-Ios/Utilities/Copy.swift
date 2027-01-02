@@ -151,6 +151,43 @@ nonisolated enum Copy {
         static let date = "Date"
         static let years = "Age in years"
         static let months = "and months"
+        static let needsFullBirthday = "Add a full birthday to date this by age"
+    }
+
+    enum recordAge {
+        static func about(_ age: String) -> String { "about \(age)" }
+        static let underOne = "under 1"
+        static let underOneMo = "under 1 mo"
+        static let underOneMonth = "under 1 month"
+    }
+
+    enum statedDate {
+        static let dontKnow = "I don't know the exact date"
+        static let known = "How exactly you know it"
+        static let chooseDay = "Choose a date"
+        static let month = "Month"
+        static let year = "Year"
+        static let yearHint = "Four digits, like 1950"
+
+        static func kind(_ kind: StatedDate.Kind) -> String {
+            switch kind {
+            case .day: "Full date"
+            case .month: "Month and year"
+            case .year: "Year"
+            case .around: "Around a year"
+            case .unknown: "Unknown"
+            }
+        }
+    }
+
+    enum birth {
+        static let date = "Birth date"
+    }
+
+    enum fullBirthday {
+        static let why = "This goes by exact age."
+        static let add = "Add a full birthday for"
+        static func none(_ count: Int) -> String { "\(count == 1 ? "has" : "have") no full birthday." }
     }
 
     enum measurement {
@@ -189,6 +226,14 @@ nonisolated enum Copy {
         static let describes = "Describes that time"
         static let estimate = "This is a guess"
         static let bestGuess = "Best guess"
+
+        static func basedOn(_ birth: StatedDate, span: String) -> String {
+            switch birth.kind {
+            case .day: "Based on birthday: \(span)"
+            case .around: "An estimate, based on birth \(birth.label.lowercased()): \(span)"
+            case .month, .year, .unknown: "Based on birth in \(birth.label): \(span)"
+            }
+        }
     }
 
     enum milestone {
