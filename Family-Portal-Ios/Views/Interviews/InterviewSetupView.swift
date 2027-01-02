@@ -138,7 +138,7 @@ struct InterviewSetupView: View {
         .onChange(of: showsPrevious) { _, on in InterviewDrafts().showsPrevious = on }
     }
 
-    private func questionRow(_ question: InterviewQuestionDTO, age: Int) -> some View {
+    private func questionRow(_ question: InterviewQuestionDTO, age: Int?) -> some View {
         let ref = Interviews.ref(question)
         let isOn = checked.contains(ref)
         return Button {
