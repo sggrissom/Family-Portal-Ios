@@ -182,6 +182,61 @@ struct BookTests {
         #expect(book.cover?.id == 12)
     }
 
+    // MARK: - A baby who died
+
+    private static func assembleFirstYear(died kind: StatedDate.Kind, _ value: String = "") -> AssembledBook {
+        let base = firstYearSources()
+        let baby = BookPersonDTO(id: 1, name: "Juniper", birthday: birthday, died: true, statedDeath: StatedDate(kind: kind, value: value))
+        let sources = BookSourcesDTO(people: [baby], milestones: base.milestones, photos: base.photos, growthData: base.growthData, photoPeople: base.photoPeople)
+        return assemble(firstYearBook(), sources)
+    }
+
+    @Test("A book never says one year of a baby who isn't known to have reached it", arguments: [
+        (.day, "2024-08-20"), (.month, "2025-03"), (.year, "2024"), (.around, "2025"), (.unknown, ""),
+    ] as [(StatedDate.Kind, String)])
+    func neverTurnedOne(_ kind: StatedDate.Kind, _ value: String) {
+        let book = Self.assembleFirstYear(died: kind, value)
+        #expect(book.ending == "Juniper's first year")
+        #expect(!book.chapters.map(\.title).contains("Turning one"))
+        #expect(book.chapters.last?.title == "March 14, 2025")
+        #expect(book.chapters.last?.dates == "")
+        #expect(book.growthAxis == GrowthAxis(span: 12, start: "March 2024", end: "March 2025"))
+        #expect(book.chapters.flatMap(\.items).sorted() == Array(0...6))
+    }
+
+    @Test("It still says so of someone known to have lived past it")
+    func livedPastOne() {
+        let book = Self.assembleFirstYear(died: .around, "2026")
+        #expect(book.ending == "Juniper, one year old")
+        #expect(book.chapters.last?.title == "Turning one")
+        #expect(book.growthAxis == GrowthAxis(span: 12, start: "birth", end: "one year"))
+    }
+
+    @Test("Months are counted up to the death, and later records go by date")
+    func monthsStopAtDeath() {
+        // Records at 20 days and 100 days (June 22).
+        let after = Self.assembleFirstYear(died: .day, "2024-06-25")
+        #expect(after.chapters.map(\.title) == ["Welcome to the world", "Three months", "How you grew", "March 14, 2025"])
+        #expect(after.chapters[1].dates == "June 2024")
+
+        let before = Self.assembleFirstYear(died: .day, "2024-05-20")
+        #expect(before.chapters.map(\.title) == ["Welcome to the world", "June 2024", "How you grew", "March 14, 2025"])
+        #expect(before.chapters[1].items == [4])
+
+        let unknown = Self.assembleFirstYear(died: .unknown)
+        #expect(unknown.chapters.map(\.title) == ["Welcome to the world", "June 2024", "How you grew", "March 14, 2025"])
+    }
+
+    @Test("Records after a death in the first weeks stay out of the welcome")
+    func welcomeStopsAtDeath() {
+        let book = Self.assembleFirstYear(died: .day, "2024-03-20")
+        #expect(book.chapters[0].dates == "March 2024")
+        #expect(book.chapters[0].items == [0, 1])
+        #expect(book.chapters[1].title == "March – April 2024")
+        #expect(book.chapters[1].items == [2, 3])
+        #expect(!book.chapters.map(\.id).contains("growth"))
+    }
+
     // MARK: - Grouping
 
     @Test("Quiet months fold into a neighbour, and a chapter spans at most three")
@@ -256,6 +311,62 @@ struct BookTests {
         #expect(assembled.chapters[1].dates == "Age 0 to 1")
         #expect(assembled.chapters[2].dates == "Age 3 to 4")
         #expect(assembled.ending == "Our 2025")
+    }
+
+    /// Theo's birth date and death by kind and value, and what his section says.
+    private static let headings: [(birthKind: StatedDate.Kind, birth: String, deathKind: StatedDate.Kind?, death: String, expected: String)] = [
+        (.month, "1950-06", nil, "", "Age 74 to 75"),
+        (.year, "1950", nil, "", "Born 1950"),
+        (.around, "1950", nil, "", "Born 1950"),
+        (.unknown, "", nil, "", ""),
+        (.month, "2024-06", nil, "", ""),
+        (.year, "1931", .year, "2004", "1931–2004"),
+        (.unknown, "", .year, "2004", "Died 2004"),
+        (.day, "1931-05-04", .unknown, "", "Born 1931, has died"),
+        (.month, "1931-05", .unknown, "", "Born 1931, has died"),
+        (.day, "1931-05-04", .year, "2025", "1931–2025"),
+        (.day, "1931-05-04", .around, "2026", "Age 93 to 94"),
+        (.day, "1931-05-04", .day, "2025-03-01", "Age 93"),
+    ]
+
+    @Test("A section is headed with what is known of its person")
+    func sectionHeadings() {
+        let (book, base) = Self.familyBook()
+        for row in Self.headings {
+            let theo = BookPersonDTO(
+                id: 2,
+                name: "Theo",
+                birthday: row.birthKind == .day ? "\(row.birth)T00:00:00Z" : "0001-01-01T00:00:00Z",
+                statedBirth: StatedDate(kind: row.birthKind, value: row.birth),
+                died: row.deathKind != nil,
+                statedDeath: StatedDate(kind: row.deathKind ?? .unknown, value: row.death)
+            )
+            let sources = BookSourcesDTO(people: [Self.juniper, theo], milestones: base.milestones, photos: base.photos, photoPeople: base.photoPeople)
+            let section = Self.assemble(book, sources).chapters.first { $0.title == "Theo" }
+            #expect(section?.dates == row.expected)
+        }
+    }
+
+    @Test("An adult without a birthday isn't weighed like a baby, or after their death")
+    func adultWeights() {
+        let (base, familySources) = Self.familyBook()
+        let theo = BookPersonDTO(id: 2, name: "Theo", birthday: "", statedBirth: StatedDate(kind: .year, value: "1950"), died: true, statedDeath: StatedDate(kind: .day, value: "2025-09-01"))
+        func weigh(_ id: Int, _ value: Double, _ day: String) -> BookGrowthDTO {
+            BookGrowthDTO(id: id, personId: 2, measurementType: 1, value: value, unit: "lbs", measurementDate: "\(day)T00:00:00Z")
+        }
+        let sources = BookSourcesDTO(
+            people: [Self.juniper, theo],
+            milestones: familySources.milestones,
+            photos: familySources.photos,
+            growthData: [weigh(1, 150.5, "2025-02-01"), weigh(2, 148.5, "2025-08-01"), weigh(3, 1, "2025-10-01")],
+            photoPeople: familySources.photoPeople
+        )
+        let book = BookDTO(personIds: [1, 2], preset: base.preset, title: base.title, startDate: base.startDate, endDate: base.endDate, showGrowth: true, items: base.items)
+        let labels = Self.assemble(book, sources).chapters.flatMap(\.blocks).flatMap { block -> [String] in
+            if case .growth(_, let weight) = block { return weight.map(\.label) }
+            return []
+        }
+        #expect(labels == ["150.5 lbs", "148.5 lbs"])
     }
 
     @Test("A shared photo says who is in it; a quote gets its own block")

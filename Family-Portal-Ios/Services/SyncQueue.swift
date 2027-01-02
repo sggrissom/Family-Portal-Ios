@@ -130,13 +130,29 @@ nonisolated struct UpdatePersonPayload: Codable, Sendable {
     let gender: Int
     let birthdate: String
     @OrZero var isPregnancy: Bool = false
-    /// Replaces `birthdate`. Absent when the server never said what it holds, so that it keeps an incomplete date this device hasn't seen.
+    /// Replaces `birthdate`. Sent only when the edit changed it: absent, the server keeps an incomplete date this device may not have seen.
     var statedBirth: StatedDate? = nil
-    /// Each absent when the server never said, or said something this build couldn't read, so that it keeps what it holds.
+    /// Sent together, and only when the edit changed either: the server may know of a death this device doesn't.
     var died: Bool? = nil
     var statedDeath: StatedDate? = nil
     /// The server re-dates the photos and moments placed by this person's age, so they are pulled again.
     @OrZero var birthChanged: Bool = false
+
+    /// This edit, with what an earlier unsent one changed and this one didn't.
+    func carryingOver(_ earlier: UpdatePersonPayload) -> UpdatePersonPayload {
+        let birth = !birthChanged && (earlier.birthChanged || earlier.statedBirth != nil) ? earlier : self
+        let death = died == nil ? earlier : self
+        return UpdatePersonPayload(
+            name: name,
+            gender: gender,
+            birthdate: birth.birthdate,
+            isPregnancy: birth.isPregnancy,
+            statedBirth: birth.statedBirth,
+            died: death.died,
+            statedDeath: death.statedDeath,
+            birthChanged: birth.birthChanged
+        )
+    }
 }
 
 nonisolated struct SetProfilePhotoPayload: Codable, Sendable {
@@ -394,8 +410,18 @@ actor SyncQueue {
         var replacement = incoming
         replacement.retryCount = operations[index].retryCount
         replacement.blockedCount = operations[index].blockedCount
+        if type == .updatePerson, let payload = Self.mergedPersonEdit(operations[index].payload, incoming.payload) {
+            replacement.payload = payload
+        }
         operations[index] = replacement
         return true
+    }
+
+    private static func mergedPersonEdit(_ earlier: Data, _ later: Data) -> Data? {
+        let decoder = JSONDecoder()
+        guard let earlier = try? decoder.decode(UpdatePersonPayload.self, from: earlier),
+              let later = try? decoder.decode(UpdatePersonPayload.self, from: later) else { return nil }
+        return try? JSONEncoder().encode(later.carryingOver(earlier))
     }
 
     private func mergeAddPeopleToPhoto(_ incoming: PendingOperation) -> Bool {

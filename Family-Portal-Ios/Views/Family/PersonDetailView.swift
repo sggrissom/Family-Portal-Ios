@@ -7,7 +7,6 @@ struct PersonDetailView: View {
     @Query private var relations: [PersonRelation]
 
     @Environment(AddFlow.self) private var addFlow
-    @Environment(AppNavigator.self) private var navigator
     @Environment(AuthService.self) private var authService
     @Environment(SyncService.self) private var syncService
     @Environment(NetworkMonitor.self) private var network
@@ -186,9 +185,8 @@ struct PersonDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 if person.serverId != nil {
-                    Button {
-                        navigator.push(.tree(person.id))
-                    } label: {
+                    // A link, not `navigator.push`: in a sheet the tree belongs on the sheet's own stack.
+                    NavigationLink(value: AppRoute.tree(person.id)) {
                         Label(Copy.tree.open, systemImage: FamilyTreeView.icon)
                             .font(.caption.weight(.semibold))
                     }

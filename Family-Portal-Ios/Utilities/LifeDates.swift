@@ -38,6 +38,12 @@ nonisolated struct LifeDates: Equatable, Hashable, Sendable {
         return last.recordDate
     }
 
+    /// The last day they are known to have been alive, up to a limit: the earliest day the death allows, or `nil` when nobody knows when they died — `lastKnownDay`.
+    func lastKnownDay(_ limit: Date) -> Date? {
+        guard let death else { return limit }
+        return death.days.map { min($0.first.recordDate, limit) }
+    }
+
     /// Under eighteen today, or when they died.
     func isChild(_ today: Date = Date().localRecordDay()) -> Bool {
         guard let birthday = fullBirthday else { return false }

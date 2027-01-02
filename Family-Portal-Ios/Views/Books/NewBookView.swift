@@ -12,6 +12,8 @@ struct NewBookView: View {
     @Query(sort: \Person.name) private var allPeople: [Person]
 
     @State private var personIds: [Int] = []
+    /// Who was ticked or unticked by hand in a family yearbook, over its suggestions.
+    @State private var choices: [Int: Bool] = [:]
     @State private var yearKind: BookPlans.YearKind = .calendar
     @State private var year = 0
     @State private var age = 0
@@ -27,29 +29,21 @@ struct NewBookView: View {
     @State private var error: String?
     @State private var didSeed = false
 
-    private struct Candidate: Identifiable {
-        let id: Int
-        let name: String
-        let birthday: String
-        /// Today, or the day their age stopped.
-        let lastAgedDay: String
-    }
-
     private var today: String { WhenEntry.localDateString(Date()) }
 
-    /// People of this household with a birthday that has arrived — the server refuses a book about anybody else.
-    private var people: [Candidate] {
-        allPeople.compactMap { person in
-            guard let id = person.serverId, let birthday = person.fullBirthday else { return nil }
-            guard isOwn(person) else { return nil }
-            let day = birthday.recordDayKey
-            guard day <= today else { return nil }
-            return Candidate(id: id, name: person.name, birthday: day, lastAgedDay: person.life.lastAgedDay().recordDayKey)
+    private var exactAge: Bool { BookPlans.goesByExactAge(preset.value, yearKind) }
+
+    /// The people of this household a book like this can be about.
+    private var people: [BookPlans.Candidate] {
+        let household = allPeople.filter { isOwn($0) }.compactMap { person in
+            person.serverId.map { BookPlans.Candidate(id: $0, name: person.name, life: person.life, isExtended: person.isExtended) }
         }
+        return BookPlans.eligible(household, today: today, exactAge: exactAge)
     }
 
+    /// Left out for want of a full birthday, where one is needed.
     private var undated: [Person] {
-        allPeople.filter { isOwn($0) && $0.lacksFullBirthday }
+        exactAge ? allPeople.filter { isOwn($0) && $0.lacksFullBirthday } : []
     }
 
     private func isOwn(_ person: Person) -> Bool {
@@ -57,20 +51,23 @@ struct NewBookView: View {
         return (person.familyRemoteId ?? ownFamily) == ownFamily
     }
 
-    private var chosen: [Candidate] {
+    private var isFull: Bool { !preset.isSingle && chosen.count >= BookPlans.maxPeople }
+
+    private var chosen: [BookPlans.Candidate] {
         personIds.compactMap { id in people.first { $0.id == id } }
     }
 
     private var period: BookPlans.Period? {
         let first = chosen.first
+        let birthday = first?.life.fullBirthday?.recordDayKey
         switch preset.value {
         case BookPreset.firstYear:
-            return first.map { BookPlans.firstYear(birthday: $0.birthday) }
+            return birthday.map { BookPlans.firstYear(birthday: $0) }
         case BookPreset.year:
-            guard let first else { return nil }
+            guard first != nil else { return nil }
             switch yearKind {
             case .past: return BookPlans.pastYear(today: today)
-            case .age: return BookPlans.yearOfAge(birthday: first.birthday, age: age)
+            case .age: return birthday.map { BookPlans.yearOfAge(birthday: $0, age: age) }
             case .calendar: return BookPlans.calendarYear(year)
             }
         case BookPreset.familyYear:
@@ -88,15 +85,13 @@ struct NewBookView: View {
         return BookPlans.defaultTitle(preset: preset.value, names: chosen.map(\.name), period: period, yearKind: yearKind, age: age)
     }
 
-    private var notBornYet: [Candidate] {
+    private var notBornYet: [BookPlans.Candidate] {
         guard let period else { return [] }
-        return chosen.filter { $0.birthday >= period.end }
+        return chosen.filter { !$0.isBorn(by: period.end) }
     }
 
     private var years: [Int] {
-        let thisYear = Int(today.prefix(4)) ?? 2026
-        let earliest = people.compactMap { Int($0.birthday.prefix(4)) }.min() ?? thisYear
-        return Array(stride(from: thisYear, through: min(earliest, thisYear), by: -1))
+        BookPlans.yearsToOffer(preset.isSingle && !chosen.isEmpty ? chosen : people, today: today)
     }
 
     private var isReady: Bool {
@@ -200,6 +195,7 @@ struct NewBookView: View {
             if people.isEmpty && undated.isEmpty {
                 Text("Add someone with a birthday first.").foregroundStyle(.secondary)
             }
+            let isFull = self.isFull
             ForEach(people) { person in
                 Button {
                     toggle(person.id)
@@ -212,7 +208,13 @@ struct NewBookView: View {
                         }
                     }
                 }
+                .disabled(isFull && !personIds.contains(person.id))
                 .accessibilityAddTraits(personIds.contains(person.id) ? .isSelected : [])
+            }
+            if !preset.isSingle && people.count > BookPlans.maxPeople {
+                Text("A book can be about up to \(BookPlans.maxPeople) people.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             FullBirthdayNote(people: undated)
             if !preset.isSingle && chosen.count > 1 {
@@ -236,13 +238,13 @@ struct NewBookView: View {
                 .pickerStyle(.segmented)
             }
             if preset.value == BookPreset.familyYear || (preset.value == BookPreset.year && yearKind == .calendar) {
-                Picker("Year", selection: $year) {
+                Picker("Year", selection: Binding(get: { year }, set: { pickYear($0) })) {
                     ForEach(years, id: \.self) { Text(String($0)).tag($0) }
                 }
             }
-            if preset.value == BookPreset.year && yearKind == .age, let first = chosen.first {
+            if preset.value == BookPreset.year && yearKind == .age, let life = chosen.first?.life, let birthday = life.fullBirthday {
                 Picker("Age", selection: $age) {
-                    ForEach(0...BookPlans.ageNow(birthday: first.birthday, today: first.lastAgedDay), id: \.self) { age in
+                    ForEach(0...BookPlans.ageNow(birthday: birthday.recordDayKey, today: life.lastAgedDay().recordDayKey), id: \.self) { age in
                         Text(age == 0 ? "Birth to one" : "\(age) to \(age + 1)").tag(age)
                     }
                 }
@@ -256,19 +258,26 @@ struct NewBookView: View {
 
     // MARK: - Behaviour
 
-    /// The web's defaults: the youngest child for a book about one person; for a family year, last year (this one in December) and everybody born by its end.
+    /// The web's defaults: the youngest person for a book about one; for a family year, last year (this one in December) and the immediate family alive in it.
     private func seed() {
         guard !didSeed else { return }
         didSeed = true
         let thisYear = Int(today.prefix(4)) ?? 2026
         let familyYear = today.dropFirst(5).prefix(2) == "12" ? thisYear : thisYear - 1
-        year = preset.value == BookPreset.familyYear ? familyYear : thisYear
+        year = thisYear
         showGrowth = preset.value != BookPreset.familyYear
         if preset.value == BookPreset.familyYear {
-            let yearEnd = String(format: "%04d-01-01", familyYear + 1)
-            personIds = people.filter { $0.birthday < yearEnd }.map(\.id)
-        } else if let youngest = people.max(by: { $0.birthday < $1.birthday }) {
+            pickYear(familyYear)
+        } else if let youngest = BookPlans.youngest(people) {
             personIds = [youngest.id]
+        }
+    }
+
+    /// A yearbook's suggestions are worked out again only here, so nobody is ticked or unticked while the year stays put.
+    private func pickYear(_ year: Int) {
+        self.year = year
+        if preset.value == BookPreset.familyYear {
+            personIds = BookPlans.yearbookPeople(people, year: year, choices: choices)
         }
     }
 
@@ -277,10 +286,13 @@ struct NewBookView: View {
         if preset.isSingle {
             personIds = [id]
             age = 0
+            year = max(year, years.last ?? year)
         } else if personIds.contains(id) {
             personIds.removeAll { $0 == id }
+            choices[id] = false
         } else {
             personIds.append(id)
+            choices[id] = true
         }
     }
 

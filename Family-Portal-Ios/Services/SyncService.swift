@@ -469,11 +469,35 @@ final class SyncService {
             died: payload.died,
             statedDeath: payload.statedDeath
         )
-        let response: UpdatePersonResponseDTO = try await apiClient.callRPC(.updatePerson, payload: request)
+        let response = try await sendPersonEdit(request, changesBirth: payload.birthChanged || payload.statedBirth != nil)
         applyPersonDTO(response.person, to: person)
         person.isExtended = response.person.extended
         try modelContext.save()
         if payload.birthChanged { needsPullAfterQueue = true }
+    }
+
+    /// `UpdatePerson` needs a birth date and the pregnancy flag even from an edit that changed neither, and refuses this device's when they no longer fit what it holds. Such an edit is sent once more with the server's own.
+    /// A refusal of something the edit did change comes back again, and is thrown.
+    private func sendPersonEdit(_ request: UpdatePersonRequestDTO, changesBirth: Bool) async throws -> UpdatePersonResponseDTO {
+        do {
+            return try await apiClient.callRPC(.updatePerson, payload: request)
+        } catch let error as APIError {
+            guard case .server(statusCode: 400, message: _) = error, !changesBirth else { throw error }
+            let held: UpdatePersonResponseDTO = try await apiClient.callRPC(.getPerson, payload: GetPersonRequestDTO(id: request.id))
+            // Blank for an incomplete date, which the server then keeps.
+            let birthdate = held.person.birth.fullDate.map(dateToAPIString) ?? ""
+            guard birthdate != request.birthdate || held.person.isPregnancy != request.isPregnancy else { throw error }
+            return try await apiClient.callRPC(.updatePerson, payload: UpdatePersonRequestDTO(
+                id: request.id,
+                name: request.name,
+                gender: request.gender,
+                birthdate: birthdate,
+                isPregnancy: held.person.isPregnancy,
+                statedBirth: nil,
+                died: request.died,
+                statedDeath: request.statedDeath
+            ))
+        }
     }
 
     private func executeSetProfilePhoto(_ operation: PendingOperation) async throws {
@@ -768,15 +792,16 @@ final class SyncService {
         )
     }
 
-    func updatePerson(_ person: Person, birthChanged: Bool = false) async throws {
+    /// Only a birth date or death this edit changed is stated. The rest may be out of date here, and the server keeps what it isn't told.
+    func updatePerson(_ person: Person, birthChanged: Bool = false, deathChanged: Bool = false) async throws {
         let payload = UpdatePersonPayload(
             name: person.name,
             gender: genderToInt(person.gender),
             birthdate: person.birth.fullDate.map(dateToAPIString) ?? "",
             isPregnancy: person.isPregnancy,
-            statedBirth: person.statedBirthKind == nil ? nil : person.birth,
-            died: person.died,
-            statedDeath: person.statedDeathKind == nil ? nil : person.death,
+            statedBirth: birthChanged && person.statedBirthKind != nil ? person.birth : nil,
+            died: deathChanged ? person.hasDied : nil,
+            statedDeath: deathChanged ? person.death : nil,
             birthChanged: birthChanged
         )
 

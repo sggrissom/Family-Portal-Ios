@@ -155,6 +155,7 @@ private struct SameAgePortraitViewer: View {
                 }
             }
             .padding()
+            .appDestinations()
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

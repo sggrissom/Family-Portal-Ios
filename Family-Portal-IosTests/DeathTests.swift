@@ -56,6 +56,15 @@ struct LifeDatesTests {
         #expect(LifeDates(birth: stated("1931")).lastAgedDay(day("2026-09-27")) == day("2026-09-27"))
     }
 
+    @Test("The last day known alive is the earliest the death allows")
+    func lastKnown() {
+        let today = day("2026-09-27")
+        #expect(life("1931", "2004-06").lastKnownDay(today) == day("2004-06-01"))
+        #expect(life("1931", "2027").lastKnownDay(today) == today)
+        #expect(life("1931", "").lastKnownDay(today) == nil)
+        #expect(LifeDates(birth: stated("1931")).lastKnownDay(today) == today)
+    }
+
     @Test("A record after the death has no age")
     func recordAge() {
         func age(_ died: String, on value: String) -> String {
@@ -184,7 +193,7 @@ struct DeathTests {
         #expect(person.death == stated("2004-06"))
     }
 
-    private static func edited(died: Bool?, statedDeath: [String: String]? = nil, _ change: (Person) -> Void) async throws -> [String: Any] {
+    private static func edited(died: Bool?, statedDeath: [String: String]? = nil, deathChanged: Bool = false, _ change: (Person) -> Void) async throws -> [String: Any] {
         let harness = try TestSync.harness(connected: false)
         let person = applied(try dto(died: died, statedDeath: statedDeath))
         person.remoteId = "12"
@@ -193,7 +202,7 @@ struct DeathTests {
         harness.server.route("rpc/UpdatePerson", respond: .json(["person": Fixture.person(id: 12)]))
 
         change(person)
-        try await harness.service.updatePerson(person)
+        try await harness.service.updatePerson(person, deathChanged: deathChanged)
         harness.monitor.isConnected = true
         await harness.service.processQueue()
         return try body(harness, "rpc/UpdatePerson")
@@ -201,27 +210,22 @@ struct DeathTests {
 
     @Test("Taking the mark off is sent")
     func clears() async throws {
-        let body = try await Self.edited(died: true, statedDeath: ["kind": "year", "value": "2004"]) { $0.death = nil }
+        let body = try await Self.edited(died: true, statedDeath: ["kind": "year", "value": "2004"], deathChanged: true) { $0.death = nil }
         #expect(body["died"] as? Bool == false)
         #expect(body["statedDeath"] == nil)
     }
 
-    @Test("Renaming someone keeps the stated death")
-    func renames() async throws {
-        let body = try await Self.edited(died: true, statedDeath: ["kind": "year", "value": "2004"]) { $0.name = "Nan" }
-        #expect(body["died"] as? Bool == true)
-        #expect(body["statedDeath"] as? [String: String] == ["kind": "year", "value": "2004"])
-    }
-
-    @Test("Nothing is said about a death to a server that never mentioned one, or over a date this build can't read")
-    func leavesUnreadable() async throws {
-        let older = try await Self.edited(died: nil) { $0.name = "Nan" }
-        #expect(older["died"] == nil)
-        #expect(older["statedDeath"] == nil)
-
-        let unreadable = try await Self.edited(died: true, statedDeath: ["kind": "season", "value": "2004-spring"]) { $0.name = "Nan" }
-        #expect(unreadable["died"] as? Bool == true)
-        #expect(unreadable["statedDeath"] == nil)
+    @Test("Renaming someone says nothing about a death, whatever this device holds", arguments: [
+        (nil, nil),
+        (false, ["kind": "unknown", "value": ""]),
+        (true, ["kind": "year", "value": "2004"]),
+        (true, ["kind": "season", "value": "2004-spring"]),
+    ] as [(Bool?, [String: String]?)])
+    func renames(_ died: Bool?, _ statedDeath: [String: String]?) async throws {
+        let body = try await Self.edited(died: died, statedDeath: statedDeath) { $0.name = "Nan" }
+        #expect(body["name"] as? String == "Nan")
+        #expect(body["died"] == nil)
+        #expect(body["statedDeath"] == nil)
     }
 
     @Test("Operations queued by an earlier build still decode")
@@ -292,9 +296,9 @@ struct DeathTests {
 
     @Test("A book words no age after the death")
     func books() throws {
-        let nana = BookPersonDTO(id: 1, name: "Nana", birthday: "1931-03-04T00:00:00Z", died: true, statedDeath: stated("2004-06"))
         let theo = BookPersonDTO(id: 2, name: "Theo", birthday: "2001-06-01T00:00:00Z")
-        func ages(from start: String, to end: String, moment: String) -> String? {
+        func ages(from start: String, to end: String, moment: String, died: String) -> String? {
+            let nana = BookPersonDTO(id: 1, name: "Nana", birthday: "1931-03-04T00:00:00Z", died: true, statedDeath: stated(died))
             let sources = BookSourcesDTO(
                 people: [nana, theo],
                 milestones: [BookMilestoneDTO(id: 30, personId: 1, description: "Tea", milestoneDate: "\(moment)T00:00:00Z")],
@@ -312,8 +316,10 @@ struct DeathTests {
             )
             return BookAssembler(book: book, sources: sources).assemble().chapters.first { $0.title == "Nana" }?.dates
         }
-        #expect(ages(from: "2004-01-01", to: "2006-01-01", moment: "2004-02-01") == "Age 72 to 73")
-        #expect(ages(from: "2005-01-01", to: "2006-01-01", moment: "2005-02-01") == "")
+        #expect(ages(from: "2004-01-01", to: "2006-01-01", moment: "2004-02-01", died: "2004-06-20") == "Age 72 to 73")
+        #expect(ages(from: "2004-01-01", to: "2006-01-01", moment: "2004-02-01", died: "2004-06") == "1931–2004")
+        #expect(ages(from: "2004-01-01", to: "2006-01-01", moment: "2004-02-01", died: "") == "Born 1931, has died")
+        #expect(ages(from: "2005-01-01", to: "2006-01-01", moment: "2005-02-01", died: "2004-06-20") == "1931–2004")
     }
 
     @Test("Spotlight gives the years, not just the birth")

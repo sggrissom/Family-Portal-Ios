@@ -366,6 +366,64 @@ enum BookPlans {
         Preset(value: BookPreset.custom, label: "Custom", blurb: "Any people, any dates.", symbol: "calendar"),
     ]
 
+    /// Someone a book could be about.
+    struct Candidate: Identifiable {
+        let id: Int
+        let name: String
+        let life: LifeDates
+        var isExtended = false
+
+        /// Whether they could have been born before a day.
+        func isBorn(by day: String) -> Bool {
+            life.birth.days.map { $0.first.key < day } ?? true
+        }
+    }
+
+    /// The most people the server takes in one book.
+    static let maxPeople = 12
+
+    /// A first year and a year of age are counted from an exact birthday.
+    static func goesByExactAge(_ preset: String, _ yearKind: YearKind) -> Bool {
+        preset == BookPreset.firstYear || (preset == BookPreset.year && yearKind == .age)
+    }
+
+    /// Everyone born by today, however well their birth date is known — `bookPeople`.
+    static func eligible(_ people: [Candidate], today: String, exactAge: Bool) -> [Candidate] {
+        people.filter {
+            !$0.life.isPregnancy && $0.isBorn(by: BookDay.addDays(today, 1)) && (!exactAge || $0.life.fullBirthday != nil)
+        }
+    }
+
+    /// Youngest first, with those whose birth date is unknown last.
+    private static func youngestFirst(_ people: [Candidate]) -> [Candidate] {
+        let born: [String] = people.map { $0.life.birth.days?.first.key ?? "" }
+        let order = people.indices.sorted { a, b in
+            born[a] == born[b] ? a < b : born[a] > born[b]
+        }
+        return order.map { people[$0] }
+    }
+
+    static func youngest(_ people: [Candidate]) -> Candidate? {
+        youngestFirst(people).first
+    }
+
+    /// Who is ticked in a family yearbook, in the order given: the youngest immediate people who could have been alive that year, then the user's own `choices` over those.
+    static func yearbookPeople(_ people: [Candidate], year: Int, choices: [Int: Bool]) -> [Int] {
+        let period = calendarYear(year)
+        let alive = people.filter { !$0.isExtended && $0.isBorn(by: period.end) && !$0.life.isAfterDeath(BookDay.date(period.start)) }
+        let suggested = youngestFirst(alive).prefix(maxPeople).map(\.id).filter { choices[$0] == nil }
+        let added = people.map(\.id).filter { choices[$0] == true }
+        let picked = Set((added + suggested).prefix(maxPeople))
+        return people.map(\.id).filter(picked.contains)
+    }
+
+    /// Years a book could cover, newest first. An unknown birth date allows a century.
+    static func yearsToOffer(_ people: [Candidate], today: String) -> [Int] {
+        let thisYear = Int(today.prefix(4)) ?? 2026
+        let births: [Int] = people.map { $0.life.birth.days?.first.year ?? thisYear - 100 }
+        return Array(stride(from: thisYear, through: min(births.min() ?? thisYear, thisYear), by: -1))
+    }
+
     static func calendarYear(_ year: Int) -> Period {
         Period(start: String(format: "%04d-01-01", year), end: String(format: "%04d-01-01", year + 1))
     }

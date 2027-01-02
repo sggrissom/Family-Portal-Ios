@@ -10,20 +10,16 @@ struct EditPersonView: View {
 
     let person: Person
 
-    @State private var name: String
-    @State private var gender: Gender
-    @State private var born: StatedDateForm
-    @State private var isPregnancy: Bool
-    @State private var death: DeathForm
+    @State private var form: PersonForm
+    /// What the form started from. A sync can change `person` while it is open.
+    @State private var opened: PersonForm
     @State private var isSaving = false
 
     init(person: Person) {
         self.person = person
-        _name = State(initialValue: person.name)
-        _gender = State(initialValue: person.gender)
-        _born = State(initialValue: StatedDateForm(person.birth))
-        _isPregnancy = State(initialValue: person.isPregnancy)
-        _death = State(initialValue: DeathForm(person.death))
+        let form = PersonForm(person)
+        _form = State(initialValue: form)
+        _opened = State(initialValue: form)
     }
 
     private var fullOnly: Bool {
@@ -31,13 +27,13 @@ struct EditPersonView: View {
     }
 
     private var asksAboutDeath: Bool {
-        !isPregnancy && (person.died != nil || Person.recordsDeaths(people))
+        !form.isPregnancy && (person.died != nil || Person.recordsDeaths(people))
     }
 
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty
-            && BirthDateSection.canSave(born, isPregnancy: isPregnancy)
-            && death.canSave(birth: born.stated, isPregnancy: isPregnancy)
+        !form.name.trimmingCharacters(in: .whitespaces).isEmpty
+            && BirthDateSection.canSave(form.born, isPregnancy: form.isPregnancy)
+            && form.death.canSave(birth: form.born.stated, isPregnancy: form.isPregnancy)
             && !isSaving
     }
 
@@ -45,11 +41,11 @@ struct EditPersonView: View {
         NavigationStack {
             Form {
                 Section("Name") {
-                    TextField("Full Name", text: $name)
+                    TextField("Full Name", text: $form.name)
                 }
 
                 Section("Gender") {
-                    Picker("Gender", selection: $gender) {
+                    Picker("Gender", selection: $form.gender) {
                         ForEach(Gender.allCases, id: \.self) { genderOption in
                             Text(genderOption.label)
                         }
@@ -58,10 +54,10 @@ struct EditPersonView: View {
                 }
 
                 // The flag is sent on every save whether or not it is on screen: `UpdatePerson` assigns it unconditionally, so an editor that left it out would quietly un-pregnancy the record.
-                BirthDateSection(born: $born, isPregnancy: $isPregnancy, fullOnly: fullOnly)
+                BirthDateSection(born: $form.born, isPregnancy: $form.isPregnancy, fullOnly: fullOnly)
 
                 if asksAboutDeath {
-                    DeathSection(death: $death, birth: born.stated)
+                    DeathSection(death: $form.death, birth: form.born.stated)
                 }
 
                 // Relationships live on the server and are named from the whole graph, so there is nothing to show for a person it has never seen.
@@ -98,17 +94,11 @@ struct EditPersonView: View {
 
     private func savePerson() {
         isSaving = true
-        person.name = name
-        person.gender = gender
-        let birthChanged = born.stated != person.birth || isPregnancy != person.isPregnancy
-        if born.stated != person.birth { person.birth = born.stated }
-        person.isPregnancy = isPregnancy
-        let died = death.death(isPregnancy: isPregnancy)
-        if died != person.death { person.death = died }
+        let changed = form.save(to: person, opened: opened)
 
         Task {
             do {
-                try await syncService.updatePerson(person, birthChanged: birthChanged)
+                try await syncService.updatePerson(person, birthChanged: changed.birth, deathChanged: changed.death)
                 dismiss()
             } catch {
                 dismiss()

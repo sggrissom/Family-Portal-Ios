@@ -213,8 +213,8 @@ struct BookAssembler {
     let start: String
     let end: String
     let limit: String
-    let firstYear: Bool
-    let months: Int
+    private(set) var firstYear: Bool
+    private(set) var months: Int
     /// Ready, dated photos only: the rest can be neither read nor chosen.
     let photos: [Int: BookImageDTO]
     let milestones: [Int: BookMilestoneDTO]
@@ -430,18 +430,22 @@ struct BookAssembler {
     private func growthPoints(type: Int, for subject: BookPersonDTO) -> [GrowthPoint] {
         let birthday = BookDay.dayOf(subject.birthday)
         let from = BookDay.isRealDay(birthday) ? birthday : start
+        let life = subject.life
         return sources.growthData
-            .filter { $0.personId == subject.id && $0.measurementType == type && inRange(BookDay.dayOf($0.measurementDate)) }
+            .filter {
+                let day = BookDay.dayOf($0.measurementDate)
+                return $0.personId == subject.id && $0.measurementType == type && inRange(day) && !life.isAfterDeath(BookDay.date(day))
+            }
             .map { g in
                 let day = BookDay.dayOf(g.measurementDate)
-                let months = BookDay.monthsOld(from, day)
+                let months = life.birth.age(on: Civil(BookDay.date(day)))?.months
                 let exact = Double(BookDay.daysBetween(from, day)) / 30.4375
                 return GrowthPoint(
                     day: day,
                     months: max(0, exact),
                     position: max(0, Double(BookDay.daysBetween(start, day)) / 30.4375),
                     value: g.value,
-                    label: MeasurementConversion.formatLikeWeb(g.value, unit: unitFromString(g.unit), ageMonths: Double(months))
+                    label: MeasurementConversion.formatLikeWeb(g.value, unit: unitFromString(g.unit), ageMonths: months.map(Double.init))
                 )
             }
             .sorted { $0.day < $1.day }
@@ -546,18 +550,39 @@ struct BookAssembler {
     }
 
     private func ageLine(for subject: BookPersonDTO) -> String {
-        let birthday = BookDay.dayOf(subject.birthday)
         let life = subject.life
-        guard BookDay.isRealDay(birthday), birthday <= start, !life.isAfterDeath(BookDay.date(start)) else { return "" }
-        let from = BookDay.monthsOld(birthday, start) / 12
-        let to = BookDay.monthsOld(birthday, life.lastAgedDay(BookDay.date(BookDay.addDays(end, -1))).recordDayKey) / 12
+        let firstDay = BookDay.date(start)
+        if life.isAfterDeath(firstDay) { return life.years }
+        if life.birth.isYearOnly { return life.hasDied ? life.years : "Born \(life.birth.value)" }
+        let finalDay = BookDay.date(BookDay.addDays(end, -1))
+        guard let lastDay = life.lastKnownDay(finalDay), lastDay == finalDay || life.death?.kind == .day else { return life.years }
+        guard let first = life.birth.age(on: Civil(firstDay)), !first.about, let last = life.birth.age(on: Civil(lastDay)) else { return "" }
+        let from = first.months / 12
+        let to = last.months / 12
         if from == to { return from == 0 ? "Under one" : "Age \(from)" }
         return "Age \(from) to \(to)"
     }
 
+    /// Whether they are known to have reached the first birthday a first-year book ends on.
+    private func turnedOne(_ subject: BookPersonDTO) -> Bool {
+        let birthday = BookDay.date(end)
+        return subject.life.lastKnownDay(birthday) == birthday
+    }
+
     private func firstYearChapters(_ entries: [Entry]) -> [BookChapter] {
         guard let subject = people.first else { return [] }
-        let slots = bySlot(entries)
+        let life = subject.life
+        // Ages are counted only as far as the baby is known to have lived. Records after that go in chapters titled by date.
+        let lastDay = life.lastKnownDay(BookDay.date(end)).map(BookDay.key) ?? start
+        func isCounted(_ entry: Entry) -> Bool {
+            slotOf(entry.day) == 0 ? !life.isAfterDeath(BookDay.date(entry.day)) : entry.day <= lastDay
+        }
+        func until(_ day: String) -> String {
+            BookDay.key(life.lastAgedDay(BookDay.date(day)))
+        }
+        let yearEntries = entries.filter { slotOf($0.day) != Self.birthdaySlot }
+        let slots = bySlot(yearEntries.filter(isCounted))
+        let later = yearEntries.filter { !isCounted($0) }
         var chapters: [BookChapter] = []
 
         let welcomeEntries = slots[0] ?? []
@@ -570,7 +595,7 @@ struct BookAssembler {
         chapters.append(BookChapter(
             id: "welcome",
             title: "Welcome to the world",
-            dates: BookDay.monthSpan(start, BookDay.addDays(BookDay.shifted(start, months: 1), -1)),
+            dates: BookDay.monthSpan(start, until(BookDay.addDays(BookDay.shifted(start, months: 1), -1))),
             blocks: welcome,
             items: welcomeEntries.map(\.index)
         ))
@@ -582,26 +607,32 @@ struct BookAssembler {
             chapters.append(BookChapter(
                 id: "months-\(from)",
                 title: Self.chapterTitle(from: from, to: to),
-                dates: BookDay.monthSpan(BookDay.shifted(start, months: from), BookDay.addDays(BookDay.shifted(start, months: to + 1), -1)),
+                dates: BookDay.monthSpan(BookDay.shifted(start, months: from), until(BookDay.addDays(BookDay.shifted(start, months: to + 1), -1))),
                 blocks: chapterBlocks(chosen),
                 items: chosen.map(\.index)
             ))
         }
 
+        var byDate = self
+        byDate.firstYear = false
+        byDate.months = BookDay.monthIndex(end) - BookDay.monthIndex(start) + 1
+        chapters.append(contentsOf: byDate.calendarChapters(later, idPrefix: "after-"))
+
         if book.showGrowth, let growth = growthBlock(for: subject) {
             chapters.append(BookChapter(id: "growth", title: "How you grew", dates: "", blocks: [growth], items: []))
         }
 
-        let birthday = slots[Self.birthdaySlot] ?? []
+        let birthday = entries.filter { slotOf($0.day) == Self.birthdaySlot }
         var closing = chapterBlocks(birthday)
         if !book.letter.isEmpty {
             closing.append(.letter(text: book.letter, signature: book.signature))
         }
         if !closing.isEmpty {
+            let birthdayTitle = turnedOne(subject) ? "Turning one" : BookDay.longDay(end)
             chapters.append(BookChapter(
                 id: "birthday",
-                title: birthday.isEmpty ? "A letter for you" : "Turning one",
-                dates: birthday.isEmpty ? "" : BookDay.longDay(end),
+                title: birthday.isEmpty ? "A letter for you" : birthdayTitle,
+                dates: birthday.isEmpty || !turnedOne(subject) ? "" : BookDay.longDay(end),
                 blocks: closing,
                 items: birthday.map(\.index)
             ))
@@ -657,16 +688,21 @@ struct BookAssembler {
         let chapters = isFirstYearBook ? firstYearChapters(entries) : periodChapters(entries)
         let names = Self.joinNames(people.map(\.name))
         let title = book.title.isEmpty ? names : book.title
+        let birthdayReached = firstYear ? people.first.flatMap { turnedOne($0) ? $0 : nil } : nil
         return AssembledBook(
             name: names,
             title: title,
             dates: BookDay.bookDates(start: book.startDate, end: book.endDate),
             cover: photos[book.coverPhotoId].map { toPhoto($0) },
             chapters: chapters,
-            ending: firstYear && !people.isEmpty ? "\(people[0].name), one year old" : title,
+            ending: birthdayReached.map { "\($0.name), one year old" } ?? title,
             missing: missing,
             growthAxis: isFirstYearBook
-                ? GrowthAxis(span: 12, start: "birth", end: "one year")
+                ? GrowthAxis(
+                    span: 12,
+                    start: birthdayReached == nil ? BookDay.monthName(start, year: true) : "birth",
+                    end: birthdayReached == nil ? BookDay.monthName(BookDay.addDays(end, -1), year: true) : "one year"
+                )
                 : GrowthAxis(span: max(1, Double(BookDay.daysBetween(start, end)) / 30.4375), start: BookDay.shortDay(start), end: BookDay.shortDay(BookDay.addDays(end, -1)))
         )
     }
