@@ -49,7 +49,7 @@ Family-Portal-Ios/Family-Portal-Ios/
 │   │                  UpdateRequiredView
 │   ├── Family/        PeopleView (+ PeopleModel), AddPersonView, EditPersonView, PersonDetailView,
 │   │                  PersonTabs (Story/Quotes/Artwork/Interviews/Photos/Growth), PersonRelationsSection,
-│   │                  ProfilePhotoPickerView
+│   │                  ProfilePhotoPickerView, FamilyTreeView, FamilyTreeDiagram, LinkPersonView
 │   ├── Photos/        PhotoGalleryView, PhotoDetailView, TagPeopleView,
 │   │                  PhotoRoute, PhotoFilter, PhotoFilterView,
 │   │                  PhotoBatchFormView
@@ -102,6 +102,7 @@ Family-Portal-Ios/Family-Portal-Ios/
     ├── RecentSearches.swift          # last 8 searches in UserDefaults, erased with the account
     ├── RelationGraph.swift           # walks the stored edges
     ├── FamilyGroups.swift            # bands the roster by generation
+    ├── FamilyTree.swift              # port of frontend/lib/familyTree.ts: who surrounds one person, who it can't reach
     ├── FamilyAccess.swift            # per-family role → which add/edit/delete controls show (authCache.ts)
     ├── AppLog.swift                  # OSLog categories
     ├── TagColor.swift                # tag hex string → Color
@@ -295,6 +296,15 @@ phone and the dashboard answer the same questions from the same graph.
   which includes anyone added offline — they have no server id to be an end of an
   edge yet. A generation, unlike a relationship, is not viewer-relative, which is
   why the graph can band a roster where `Person.relationship` cannot
+
+### Family tree (`FamilyTreeView`, `Utilities/FamilyTree.swift`)
+
+The web's `/tree/<id>`, as `AppRoute.tree`: opened from People (on `FamilyTree.start`) and from a profile. Each person tapped is pushed, so Back retraces; the centered one opens their profile. No deep link yet, since `backend/universal_links.go` doesn't claim `/tree/`.
+
+- The layout comes from the store, so it draws offline. What everyone is to the center is `GetRelationLabels`, cached per person; for the viewer's own person the roster's `relationship` stands in. Until labels are known, **Also related** and **Not connected yet** aren't shown: without them a cousin whose connecting aunt is hidden would read as unconnected. Never say why someone under Also related has no line
+- Large text, or more than four grandparent columns on a phone, swaps the diagram for headed lists
+- Adding (`AddPersonView(_:of:)`) needs contribute in the centered person's household and sends its id (`AddPerson`'s `familyId`, from `Person.familyRemoteId`); every other way in leaves it out, which means the account's own. It queues offline, and a create that states a relationship pulls once it lands, since the response carries no edges
+- Linking (`LinkPersonView`) is online only, like every relationship edit
 
 ### ChatService (`@Observable`, `@MainActor`)
 - `ChatWebSocketService` resets its reconnect backoff only when a frame actually arrives, not when `performConnect` returns — the handshake is still in flight then, and resetting there turned a refused handshake into a reconnect every second. A 403 or 404 handshake (the server refuses an account with no membership row for its family) is permanent: the socket goes `.failed` without retrying
@@ -758,7 +768,7 @@ Go + vbeam RPC server.
 - `GetFamilyInfo` → `FamilyInfoDTO`
 - `ListPeople` → `ListPeopleResponseDTO`
 - `AddPerson`, `AddGrowthData`, `AddCheckup`, `UpdateGrowthData`, `DeleteGrowthData`
-- `GetPersonRelations`, `AddRelation`, `RemoveRelation` (backend/relation.go)
+- `GetPersonRelations`, `GetRelationLabels`, `AddRelation`, `RemoveRelation` (backend/relation.go)
 - `AddMilestone`, `UpdateMilestone`, `DeleteMilestone`
 - `AddPeopleToPhoto`, `RemovePersonFromPhoto`, `DeletePhoto`
 - `SetProfilePhoto`

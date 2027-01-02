@@ -22,6 +22,15 @@ struct PeopleView: View {
         )
     }
 
+    private var treeStart: Person? {
+        FamilyTree.start(
+            people: people,
+            relations: relations.map(\.edge),
+            ownFamilyId: authService.currentUser?.familyId,
+            ownPersonId: authService.currentUser?.personId
+        )
+    }
+
     var body: some View {
         let groups = FamilyGroups.split(ordered, asSeenBy: model.household)
         let movable = model.movable(access: authService.access)
@@ -33,6 +42,10 @@ struct PeopleView: View {
                     .foregroundStyle(.secondary)
                 if model.isMoving {
                     householdChoice(movable)
+                } else if let treeStart {
+                    NavigationLink(value: AppRoute.tree(treeStart.id)) {
+                        Label(Copy.tree.title, systemImage: FamilyTreeView.icon)
+                    }
                 }
             }
 

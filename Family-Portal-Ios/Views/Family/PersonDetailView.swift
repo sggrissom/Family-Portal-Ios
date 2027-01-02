@@ -7,6 +7,7 @@ struct PersonDetailView: View {
     @Query private var relations: [PersonRelation]
 
     @Environment(AddFlow.self) private var addFlow
+    @Environment(AppNavigator.self) private var navigator
     @Environment(AuthService.self) private var authService
     @Environment(SyncService.self) private var syncService
     @Environment(NetworkMonitor.self) private var network
@@ -183,6 +184,17 @@ struct PersonDetailView: View {
                     Text(relationship.capitalized)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+                if person.serverId != nil {
+                    Button {
+                        navigator.push(.tree(person.id))
+                    } label: {
+                        Label(Copy.tree.open, systemImage: FamilyTreeView.icon)
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .padding(.top, 4)
                 }
             }
             Spacer(minLength: 0)
