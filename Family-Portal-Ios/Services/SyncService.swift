@@ -420,7 +420,9 @@ final class SyncService {
             additionalAnchorIds: resolveAdditionalAnchors(payload),
             childIds: payload.childLocalIds.compactMap { findPerson(byLocalId: $0)?.serverId },
             extended: payload.extended,
-            statedBirth: payload.statedBirth
+            statedBirth: payload.statedBirth,
+            died: payload.died,
+            statedDeath: payload.statedDeath
         )
         let response: AddPersonResponseDTO = try await apiClient.callRPC(.addPerson, payload: request)
         dropPulledCopies(of: person, serverId: response.person.id)
@@ -460,7 +462,9 @@ final class SyncService {
             gender: payload.gender,
             birthdate: payload.birthdate,
             isPregnancy: payload.isPregnancy,
-            statedBirth: payload.statedBirth
+            statedBirth: payload.statedBirth,
+            died: payload.died,
+            statedDeath: payload.statedDeath
         )
         let response: UpdatePersonResponseDTO = try await apiClient.callRPC(.updatePerson, payload: request)
         applyPersonDTO(response.person, to: person)
@@ -740,9 +744,11 @@ final class SyncService {
             additionalAnchorLocalIds: statesRelation
                 ? additionalAnchors.filter { $0.id != anchor?.id }.map(\.id.uuidString)
                 : [],
-            childLocalIds: statesRelation && stated == .partner ? children.map(\.id.uuidString) : [],
+            childLocalIds: statesRelation && stated.isPartnership ? children.map(\.id.uuidString) : [],
             extended: person.isExtended,
-            statedBirth: person.birth
+            statedBirth: person.birth,
+            died: person.died,
+            statedDeath: person.death
         )
 
         // The anchor is a dependency only while it is unsynced, so the create waits at the gate instead of spending a request to learn the same thing.
@@ -765,6 +771,8 @@ final class SyncService {
             birthdate: person.birth.fullDate.map(dateToAPIString) ?? "",
             isPregnancy: person.isPregnancy,
             statedBirth: person.statedBirthKind == nil ? nil : person.birth,
+            died: person.died,
+            statedDeath: person.statedDeathKind == nil ? nil : person.death,
             birthChanged: birthChanged
         )
 

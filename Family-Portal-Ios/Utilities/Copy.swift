@@ -184,6 +184,29 @@ nonisolated enum Copy {
         static let date = "Birth date"
     }
 
+    enum death {
+        static let mark = "This person has died"
+        static let date = "Date of death"
+        static let hint = "Their photos, moments and everything else stay as they are."
+        static let inFuture = "The date of death can't be in the future"
+        static let beforeBirth = "The date of death can't be before the birth date"
+
+        static func years(born: String, died: String) -> String {
+            if !born.isEmpty && !died.isEmpty { return born == died ? born : "\(born)–\(died)" }
+            if !died.isEmpty { return "Died \(died)" }
+            return born.isEmpty ? "Has died" : "Born \(born), has died"
+        }
+
+        static func died(_ date: String, age: String) -> String {
+            "Died \(date)\(age.isEmpty ? "" : ", aged \(age)")"
+        }
+    }
+
+    enum relations {
+        static let toFormerPartner = "Change to former partner"
+        static let toPartner = "Change to partner"
+    }
+
     enum fullBirthday {
         static let why = "This goes by exact age."
         static let add = "Add a full birthday for"
@@ -930,6 +953,7 @@ nonisolated enum Copy {
         static let metric = "Measurement"
         static let showSiblings = "Show siblings"
         static let measure = "Measure"
+        static let addMeasurement = "Add a past measurement"
         static let noMeasurements = "No measurements of this kind yet."
 
         static func born(_ date: String) -> String {
@@ -1102,6 +1126,7 @@ nonisolated enum Copy {
             static let cancel = "Cancel"
             static func start(_ n: Int) -> String { "Start · \(n) \(n == 1 ? "question" : "questions")" }
             static let starting = "Starting…"
+            static func hasDied(_ name: String) -> String { "You can still add interviews \(name) gave in the past." }
         }
 
         enum ask {

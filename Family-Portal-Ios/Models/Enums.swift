@@ -7,14 +7,19 @@ nonisolated enum StatedRelation: Int, Codable, CaseIterable, Sendable {
     case parent = 2
     case sibling = 3
     case partner = 4
+    case formerPartner = 5
+
+    var isPartnership: Bool { self == .partner || self == .formerPartner }
 }
 
-/// The three edges the graph actually stores, mirroring `RelationKind` in backend/relation.go whose iota order these raw values pin. Everything else the app shows — grandmother, cousin, stepson — is the server walking these outward.
-/// A parent edge is directed, `fromId` being the parent. Sibling and partner edges are symmetric and arrive in whichever direction they were first stated, so nothing may read meaning into which end is which.
+/// The edges the graph actually stores, mirroring `RelationKind` in backend/relation.go whose iota order these raw values pin. Everything else the app shows — grandmother, cousin, stepson — is the server walking these outward.
+/// A parent edge is directed, `fromId` being the parent. The others are symmetric and arrive in whichever direction they were first stated, so nothing may read meaning into which end is which.
 nonisolated enum RelationKind: Int, Codable, CaseIterable, Sendable {
     case parent = 0
     case sibling = 1
     case partner = 2
+    /// A pair is partners or former partners, never both: stating one replaces the other.
+    case formerPartner = 3
 }
 
 /// Whether an uploaded image is a photo or a video, mirroring `MediaKind` in backend/media.go whose iota order these raw values pin. A video is a second kind of the same record rather than a record of its own, so it is tagged, dated and listed exactly like a photo.
@@ -44,7 +49,15 @@ struct RelationOption: Identifiable, Hashable {
         RelationOption(label: "wife", stated: .partner, gender: .female),
         RelationOption(label: "husband", stated: .partner, gender: .male),
         RelationOption(label: "partner", stated: .partner, gender: nil),
+        RelationOption(label: "former wife", stated: .formerPartner, gender: .female),
+        RelationOption(label: "former husband", stated: .formerPartner, gender: .male),
+        RelationOption(label: "former partner", stated: .formerPartner, gender: nil),
     ]
+
+    /// Without former partners for a server that doesn't know them and would refuse the whole save.
+    static func offered(formerPartners: Bool) -> [RelationOption] {
+        formerPartners ? all : all.filter { $0.stated != .formerPartner }
+    }
 }
 
 enum Gender: String, Codable, CaseIterable {

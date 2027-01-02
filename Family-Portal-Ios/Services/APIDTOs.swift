@@ -312,6 +312,9 @@ nonisolated struct PersonDTO: Codable, Sendable {
     let birthday: Date
     /// Absent from a server that only knows full birthdays.
     var statedBirth: StatedDate? = nil
+    /// Both absent from a server that doesn't record deaths. Read `death` instead.
+    var died: Bool? = nil
+    var statedDeath: StatedDate? = nil
     /// The server's own rendering of the age. Not used — `AgeCalculator` computes it locally, because this goes stale the moment a birthday passes.
     @OrZero var age: String
     /// True while `birthday` is a due date rather than a birth date; it keeps deciding weeks-vs-months after the due date passes. Absent from a server predating the field, which reads as "not a pregnancy".
@@ -331,13 +334,19 @@ nonisolated struct PersonDTO: Codable, Sendable {
         return day.isValid ? day : .unknown
     }
 
-    var anchorBirth: StatedDate? {
-        isPregnancy || birth.kind == .unknown ? nil : birth
+    /// `nil` for the living, and `unknown` for a date nobody has given or this build can't read.
+    var death: StatedDate? {
+        guard died == true else { return nil }
+        return statedDeath.flatMap { $0.isValid ? $0 : nil } ?? .unknown
     }
 
-    var fullBirthday: Date? {
-        isPregnancy ? nil : birth.fullDate
+    var life: LifeDates {
+        LifeDates(birth: birth, isPregnancy: isPregnancy, death: death)
     }
+
+    var anchorBirth: StatedDate? { life.anchorBirth }
+
+    var fullBirthday: Date? { life.fullBirthday }
 }
 
 nonisolated struct GrowthDataDTO: Codable, Sendable {
@@ -613,6 +622,8 @@ nonisolated struct AddPersonRequestDTO: Encodable, Sendable {
     let extended: Bool
     /// Replaces `birthdate`, which is empty when the birth date isn't a full one.
     let statedBirth: StatedDate?
+    let died: Bool?
+    let statedDeath: StatedDate?
 
     nonisolated init(
         name: String,
@@ -624,7 +635,9 @@ nonisolated struct AddPersonRequestDTO: Encodable, Sendable {
         additionalAnchorIds: [Int] = [],
         childIds: [Int] = [],
         extended: Bool = false,
-        statedBirth: StatedDate? = nil
+        statedBirth: StatedDate? = nil,
+        died: Bool? = nil,
+        statedDeath: StatedDate? = nil
     ) {
         self.name = name
         self.gender = gender
@@ -636,6 +649,8 @@ nonisolated struct AddPersonRequestDTO: Encodable, Sendable {
         self.childIds = childIds
         self.extended = extended
         self.statedBirth = statedBirth
+        self.died = died
+        self.statedDeath = statedDeath
     }
 }
 
@@ -648,14 +663,28 @@ nonisolated struct UpdatePersonRequestDTO: Encodable, Sendable {
     let isPregnancy: Bool
     /// Replaces `birthdate`. Left out, the server keeps an incomplete birth date whatever `birthdate` says.
     let statedBirth: StatedDate?
+    /// Left out, the server keeps what it holds. `false` clears the date too.
+    let died: Bool?
+    let statedDeath: StatedDate?
 
-    nonisolated init(id: Int, name: String, gender: Int, birthdate: String, isPregnancy: Bool = false, statedBirth: StatedDate? = nil) {
+    nonisolated init(
+        id: Int,
+        name: String,
+        gender: Int,
+        birthdate: String,
+        isPregnancy: Bool = false,
+        statedBirth: StatedDate? = nil,
+        died: Bool? = nil,
+        statedDeath: StatedDate? = nil
+    ) {
         self.id = id
         self.name = name
         self.gender = gender
         self.birthdate = birthdate
         self.isPregnancy = isPregnancy
         self.statedBirth = statedBirth
+        self.died = died
+        self.statedDeath = statedDeath
     }
 }
 

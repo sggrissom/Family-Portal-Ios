@@ -74,7 +74,7 @@ enum FamilyGroups {
         return groups
     }
 
-    /// Places everyone one step below their parents, and level with their partners and siblings, by relaxing those three rules until they hold. Passes are capped at the number of people so a parent cycle still terminates.
+    /// Places everyone one step below their parents, and level with their partners, former partners and siblings, by relaxing those three rules until they hold. Passes are capped at the number of people so a parent cycle still terminates.
     private static func generationDepths(of people: [Int], edges: [RelationEdge]) -> [Int: Int] {
         var depths = [Int: Int](uniqueKeysWithValues: people.map { ($0, 0) })
 
@@ -85,7 +85,7 @@ enum FamilyGroups {
                 for parentId in RelationGraph.parents(edges, of: personId) {
                     depth = max(depth, (depths[parentId] ?? 0) + 1)
                 }
-                for peerId in RelationGraph.partners(edges, of: personId) {
+                for peerId in RelationGraph.partners(edges, of: personId) + RelationGraph.formerPartners(edges, of: personId) {
                     depth = max(depth, depths[peerId] ?? 0)
                 }
                 for peerId in RelationGraph.siblings(edges, of: personId) {
@@ -101,7 +101,7 @@ enum FamilyGroups {
         return depths
     }
 
-    /// Lists a generation under the parents it belongs to: everyone follows whoever came first among their parents, and partners stay side by side.
+    /// Lists a generation under the parents it belongs to: everyone follows whoever came first among their parents, and partners stay side by side, with former partners after them.
     private static func orderGeneration(
         _ members: [Int],
         edges: [RelationEdge],
@@ -124,16 +124,13 @@ enum FamilyGroups {
 
         var ordered: [Int] = []
         var seen = Set<Int>()
-        for personId in sorted {
-            guard !seen.contains(personId) else { continue }
-            seen.insert(personId)
+        func place(_ personId: Int) {
+            guard memberSet.contains(personId), seen.insert(personId).inserted else { return }
             ordered.append(personId)
-            for partnerId in RelationGraph.partners(edges, of: personId)
-            where memberSet.contains(partnerId) && !seen.contains(partnerId) {
-                seen.insert(partnerId)
-                ordered.append(partnerId)
-            }
+            RelationGraph.partners(edges, of: personId).forEach(place)
+            RelationGraph.formerPartners(edges, of: personId).forEach(place)
         }
+        sorted.forEach(place)
         return ordered
     }
 

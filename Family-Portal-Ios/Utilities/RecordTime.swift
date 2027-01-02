@@ -212,6 +212,11 @@ nonisolated struct Civil: Comparable, Sendable {
         return Civil(year: y, month: m, day: min(day, Self.daysIn(y, m)))
     }
 
+    /// Whole months from this day to a later one.
+    func wholeMonths(to later: Civil) -> Int {
+        (later.year - year) * 12 + later.month - month - (later.day < day ? 1 : 0)
+    }
+
     func addingDay() -> Civil {
         if day < Self.daysIn(year, month) { return Civil(year: year, month: month, day: day + 1) }
         return month == 12 ? Civil(year: year + 1, month: 1, day: 1) : Civil(year: year, month: month + 1, day: 1)

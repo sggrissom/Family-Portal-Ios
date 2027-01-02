@@ -66,7 +66,7 @@ nonisolated struct StatedDate: Codable, Equatable, Hashable, Sendable {
     /// Whole months old on a day, counted from the earliest birth day allowed. `about` marks an age too uncertain to state plainly.
     func age(on day: Civil) -> (months: Int, about: Bool)? {
         guard let born = days?.first, born <= day else { return nil }
-        let months = (day.year - born.year) * 12 + day.month - born.month - (day.day < born.day ? 1 : 0)
+        let months = born.wholeMonths(to: day)
         return (months, isYearOnly || (kind == .month && months < 24))
     }
 
